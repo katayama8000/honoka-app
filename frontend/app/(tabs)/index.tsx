@@ -1,6 +1,6 @@
+import { Button as ExpoButton, Host } from "@expo/ui";
 import AntDesign from "@react-native-vector-icons/ant-design";
 import Ionicons from "@react-native-vector-icons/ionicons";
-import { Button as ExpoButton, Host } from "@expo/ui";
 import dayjs from "dayjs";
 import { type Href, useRouter } from "expo-router";
 import { useAtom } from "jotai";
@@ -70,7 +70,7 @@ const HomeScreen: FC = () => {
         setPartner(partnerData);
       }
       setActiveInvoice(activeInvoiceData ?? null);
-    })();
+    })().catch((error) => console.error("Error loading the household:", error));
   }, [currentUser?.user_id]);
 
   const updateActiveInvoice = async () => {
