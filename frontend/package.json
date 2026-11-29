@@ -17,11 +17,6 @@
   "engines": {
     "node": ">=24"
   },
-  "expo": {
-    "install": {
-      "exclude": ["typescript"]
-    }
-  },
   "dependencies": {
     "@expo/dom-webview": "~57.0.1",
     "@expo/metro-runtime": "~57.0.19",
@@ -69,7 +64,7 @@
     "@types/react-test-renderer": "^19.1.0",
     "babel-preset-expo": "~57.0.3",
     "react-test-renderer": "19.1.0",
-    "typescript": "~7.0.2"
+    "typescript": "~6.0.3"
   },
   "packageManager": "pnpm@11.5.2",
   "private": true
