@@ -15,20 +15,6 @@ export const useSubscription = () => {
   const [coupleId] = useAtom(coupleIdAtom);
   const [user] = useAtom(userAtom);
 
-  // フォーム用の状態
-  const [serviceName, setServiceName] = useState<string | null>(null);
-  const [monthlyAmount, setMonthlyAmount] = useState<number | null>(null);
-  const [billingCycle, setBillingCycle] = useState<Subscription["billing_cycle"]>("monthly");
-  const [nextBillingDate, setNextBillingDate] = useState<string | null>(null);
-
-  // フォームをリセット
-  const resetForm = useCallback(() => {
-    setServiceName(null);
-    setMonthlyAmount(null);
-    setBillingCycle("monthly");
-    setNextBillingDate(null);
-  }, []);
-
   // サブスクリプション一覧を取得
   const fetchSubscriptions = useCallback(async (): Promise<void> => {
     if (!coupleId) return;
@@ -63,66 +49,6 @@ export const useSubscription = () => {
       fetchSubscriptions();
     }
   }, [coupleId, fetchSubscriptions]);
-
-  // サブスクリプションを追加
-  const addSubscription = useCallback(async (): Promise<void> => {
-    if (!coupleId) {
-      ToastAndroid.show("カップルIDが見つかりません", ToastAndroid.SHORT);
-      return;
-    }
-
-    if (!user?.id) {
-      ToastAndroid.show("ユーザー情報が見つかりません", ToastAndroid.SHORT);
-      return;
-    }
-
-    if (!serviceName || !monthlyAmount || !nextBillingDate) {
-      ToastAndroid.show("すべての項目を入力してください", ToastAndroid.SHORT);
-      return;
-    }
-
-    try {
-      setIsLoading(true);
-      const { data, error } = await supabase
-        .from(couple_subscriptions_table)
-        .insert({
-          couple_id: coupleId,
-          service_name: serviceName,
-          monthly_amount: monthlyAmount,
-          billing_cycle: billingCycle,
-          next_billing_date: nextBillingDate,
-          is_active: true,
-          user_id: user.user_id,
-        })
-        .select()
-        .single();
-
-      if (error) {
-        console.error("Error adding subscription:", error);
-        ToastAndroid.show("サブスクリプションの追加に失敗しました", ToastAndroid.SHORT);
-        return;
-      }
-
-      setSubscriptions((prev) => [data, ...prev]);
-      resetForm();
-      ToastAndroid.show("サブスクリプションを追加しました", ToastAndroid.SHORT);
-    } catch (error) {
-      console.error("Error adding subscription:", error);
-      ToastAndroid.show("サブスクリプションの追加に失敗しました", ToastAndroid.SHORT);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [
-    coupleId,
-    user?.id,
-    user?.user_id,
-    serviceName,
-    monthlyAmount,
-    billingCycle,
-    nextBillingDate,
-    resetForm,
-    setSubscriptions,
-  ]);
 
   // パラメータを受け取るサブスクリプション追加関数
   const addSubscriptionWithData = useCallback(
@@ -241,15 +167,6 @@ export const useSubscription = () => {
     setIsRefreshing(false);
   }, [fetchSubscriptions]);
 
-  // サブスクリプションの月額合計を計算
-  const getTotalMonthlyAmount = useCallback((): number => {
-    return subscriptions.reduce((total, sub) => {
-      // 年額の場合は12で割って月額換算
-      const monthlyAmount = sub.billing_cycle === "yearly" ? Math.round(sub.monthly_amount / 12) : sub.monthly_amount;
-      return total + monthlyAmount;
-    }, 0);
-  }, [subscriptions]);
-
   // 自分の月額合計を計算
   const getMyMonthlyAmount = useCallback((): number => {
     return subscriptions
@@ -284,34 +201,13 @@ export const useSubscription = () => {
   }, [getMyMonthlyAmount, getPartnerMonthlyAmount]);
 
   return {
-    // 状態
     subscriptions,
     isLoading,
     isRefreshing,
-
-    // フォーム状態
-    serviceName,
-    setServiceName,
-    monthlyAmount,
-    setMonthlyAmount,
-    billingCycle,
-    setBillingCycle,
-    nextBillingDate,
-    setNextBillingDate,
-
-    // 操作
-    fetchSubscriptions,
-    addSubscription,
     addSubscriptionWithData,
     updateSubscription,
     deleteSubscription,
     refreshSubscriptions,
-    resetForm,
-
-    // 計算
-    getTotalMonthlyAmount,
-    getMyMonthlyAmount,
-    getPartnerMonthlyAmount,
     getMonthlyAmountBreakdown,
   };
 };

@@ -84,9 +84,7 @@ export default (): ExpoConfig => {
           backgroundColor: primaryColor,
         },
       ],
-      "expo-web-browser",
       "expo-sqlite",
-      "expo-status-bar",
       "expo-background-task",
       [
         "expo-notifications",

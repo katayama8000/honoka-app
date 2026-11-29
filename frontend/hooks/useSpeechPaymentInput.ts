@@ -47,7 +47,7 @@ type SpeechParseResult = { amount: number; item: string | null };
 // Parse speech transcript into an amount and optional item name.
 // Handles patterns like:
 //   "2000 イオン", "イオン 1500円", "千円 コンビニ", "2000", "食費"
-export const parseSpeechInput = (raw: string): SpeechParseResult | null => {
+const parseSpeechInput = (raw: string): SpeechParseResult | null => {
   // Normalize full-width digits and strip currency words
   const text = toHalfWidth(raw)
     .replace(/[¥えん]/g, "")
