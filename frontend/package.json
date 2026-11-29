@@ -32,7 +32,7 @@
     "expo-dev-client": "~57.0.22",
     "expo-device": "~57.0.2",
     "expo-font": "~57.0.4",
-    "expo-insights": "~57.0.23",
+    "expo-insights": "~58.0.11",
     "expo-linking": "~57.0.14",
     "expo-notifications": "~57.0.26",
     "expo-router": "~57.0.32",
