@@ -3,28 +3,36 @@ node = "24"
 pnpm = "11.5.2"
 
 [env]
-_.file = ".env"
+_.file = "frontend/.env"
 
 [tasks.dev]
+dir = "{{ config_root }}/frontend"
 run = "pnpm dev"
 
 [tasks.ios]
+dir = "{{ config_root }}/frontend"
 run = "pnpm ios"
 
 [tasks.android]
+dir = "{{ config_root }}/frontend"
 run = "pnpm android"
 
 [tasks.web]
+dir = "{{ config_root }}/frontend"
 run = "pnpm web"
 
 [tasks.format]
+dir = "{{ config_root }}/frontend"
 run = "pnpm format"
 
 [tasks.lint]
+dir = "{{ config_root }}/frontend"
 run = "pnpm lint"
 
 [tasks.type-check]
+dir = "{{ config_root }}/frontend"
 run = "pnpm type-check"
 
 [tasks.doctor]
+dir = "{{ config_root }}/frontend"
 run = "pnpm doctor"

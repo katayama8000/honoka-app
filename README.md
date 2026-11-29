@@ -19,12 +19,21 @@ HouseHold Account Book is a personal finance app designed to help manage and tra
     - GitHub Actions
 
 ## Setup and Run
-Copy the `.env.dist` file to `.env` and set the environment variables.
+
+Install and run the Expo app from `frontend/`. Copy `.env.dist` to `.env`
+and fill in the environment values before starting Expo.
+
 ```bash
-cp .env.example .env
-```
-Then, run the following command to start the app.
-```bash
-pnpm install
+cd frontend
+cp .env.dist .env
+pnpm install --frozen-lockfile
 pnpm dev
+```
+
+Run Expo checks and EAS CLI commands from `frontend/` as well.
+
+```bash
+pnpm type-check
+pnpm run doctor
+eas build --profile preview --platform android
 ```

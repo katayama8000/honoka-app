@@ -1,3 +1,5 @@
+Run the commands below from `frontend/`.
+
 ## Supabase
 
 ### generate type
@@ -61,7 +63,7 @@ https://docs.expo.dev/eas/hosting/get-started/
 npx expo export --platform web
 eas deploy 
 eas deploy --production
-eas workflow:run .eas/workflows/deploy-dev.yml
+eas workflow:run .eas/workflows/deploy-pre.yml
 eas workflow:run .eas/workflows/deploy-prd.yml
 ```
 

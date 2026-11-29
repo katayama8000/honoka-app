@@ -7,6 +7,9 @@ jobs:
   expo-doctor:
     name: Run expo doctor
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
     permissions:
       contents: read
       packages: read
@@ -19,14 +22,12 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
+          cache-dependency-path: frontend/pnpm-lock.yaml
       - name: Enable Corepack
         run: corepack enable
       - name: Install packages
         run: pnpm install --frozen-lockfile
-        working-directory: ./
         env:
           NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: expo doctor
         run: pnpm run doctor
-        working-directory: ./
