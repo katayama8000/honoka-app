@@ -19,6 +19,10 @@ on:
           - android
           - ios
         default: android
+      wait-for-build:
+        type: boolean
+        description: 'Wait for EAS to finish the build'
+        default: false
 
 jobs:
   build:
@@ -60,4 +64,13 @@ jobs:
         token: ${{ secrets.EXPO_TOKEN }}
 
     - name: 🏗 Build project
-      run: eas build --profile "${{ inputs.eas-profile }}" --platform "${{ inputs.platform }}" --non-interactive --no-wait
+      env:
+        EAS_PROFILE: ${{ inputs.eas-profile }}
+        EAS_PLATFORM: ${{ inputs.platform }}
+        WAIT_FOR_BUILD: ${{ inputs.wait-for-build }}
+      run: |
+        args=(--profile "$EAS_PROFILE" --platform "$EAS_PLATFORM" --non-interactive)
+        if [[ "$WAIT_FOR_BUILD" != "true" ]]; then
+          args+=(--no-wait)
+        fi
+        eas build "${args[@]}"
