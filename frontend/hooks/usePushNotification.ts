@@ -7,7 +7,6 @@ import {
   getExpoPushTokenAsync,
   getPermissionsAsync,
   type Notification,
-  type NotificationResponse,
   requestPermissionsAsync,
   setNotificationChannelAsync,
   setNotificationHandler,
@@ -35,22 +34,19 @@ setNotificationHandler({
 });
 
 export const usePushNotification = () => {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: <explanation>
   useEffect(() => {
     const notificationListener = addNotificationReceivedListener((notification: Notification) => {
       console.log("通知を受信しました:", notification);
     });
-    const responseListener = addNotificationResponseReceivedListener(handleNotificationResponse);
+    const responseListener = addNotificationResponseReceivedListener(() => {
+      router.push("/(tabs)");
+    });
 
     return () => {
       notificationListener.remove();
       responseListener.remove();
     };
   }, []);
-
-  const handleNotificationResponse = (_: NotificationResponse) => {
-    router.push("/(tabs)");
-  };
 
   const registerForPushNotificationsAsync = async () => {
     if (Platform.OS === "android") {
@@ -93,6 +89,5 @@ export const usePushNotification = () => {
 
   return {
     registerForPushNotificationsAsync,
-    handleNotificationResponse,
   };
 };

@@ -267,11 +267,6 @@ const styles = StyleSheet.create({
     padding: 20,
   },
 
-  title: {
-    fontSize: 20,
-    fontWeight: defaultFontWeight,
-    color: Colors.light.text,
-  },
   summaryContainer: {
     backgroundColor: Colors.light.card,
     marginHorizontal: 20,
@@ -291,16 +286,6 @@ const styles = StyleSheet.create({
     color: Colors.light.text,
     marginBottom: 12,
     textAlign: "center",
-  },
-  summaryLabel: {
-    fontSize: defaultFontSize,
-    color: Colors.light.icon,
-    marginBottom: 4,
-  },
-  summaryAmount: {
-    fontSize: 24,
-    fontWeight: defaultFontWeight,
-    color: Colors.primary,
   },
   breakdownContainer: {
     gap: 8,

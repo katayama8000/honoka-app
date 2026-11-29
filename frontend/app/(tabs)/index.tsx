@@ -404,35 +404,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.secondary,
   },
-  addButton: {
-    borderRadius: 50,
-    marginBottom: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.primary,
-    width: 100,
-    padding: 8,
-    elevation: 4,
-    shadowColor: defaultShadowColor,
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-  },
-  addButtonText: {
-    color: Colors.textOnPrimary,
-    fontSize: defaultFontSize,
-    paddingLeft: 8,
-    fontWeight: defaultFontWeight,
-  },
-  emptyListText: {
-    color: "#888",
-    fontSize: defaultFontSize,
-    textAlign: "center",
-  },
-  horizontal: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    padding: 10,
-  },
 });
 
 export default HomeScreen;
