@@ -4,7 +4,7 @@ use axum::{
     routing::get,
 };
 
-use super::{Supabase, app};
+use super::{Supabase, app, parse_web_origin};
 
 const USER: &str = "1e92bc77-49bb-48ae-8de4-065899a16a6c";
 const OTHER: &str = "acf7fb56-2f64-4c6c-925d-5a3c7fe7cdbc";
@@ -47,9 +47,67 @@ async fn mock_api(table: &'static str, couples: String) -> reqwest::Url {
     .await;
 
     serve(app(
-        Supabase::new(upstream, "test-public-key", table).unwrap()
+        Supabase::new(upstream, "test-public-key", table).unwrap(),
+        None,
     ))
     .await
+}
+
+#[tokio::test]
+async fn household_cors_allows_only_the_configured_web_origin() {
+    let web_origin = "http://localhost:8081";
+    let supabase = Supabase::new(
+        "https://example.invalid/".parse().unwrap(),
+        "test-public-key",
+        "dev_couples",
+    )
+    .unwrap();
+    let base = serve(app(supabase, Some(parse_web_origin(web_origin).unwrap()))).await;
+    let url = base.join("v1/household").unwrap();
+    let client = reqwest::Client::new();
+
+    let preflight = |origin| {
+        client
+            .request(reqwest::Method::OPTIONS, url.clone())
+            .header(header::ORIGIN, origin)
+            .header(header::ACCESS_CONTROL_REQUEST_METHOD, "GET")
+            .header(header::ACCESS_CONTROL_REQUEST_HEADERS, "authorization")
+            .send()
+    };
+
+    let allowed = preflight(web_origin).await.unwrap();
+    assert!(allowed.status().is_success());
+    assert_eq!(
+        allowed.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
+        web_origin
+    );
+    assert_eq!(
+        allowed.headers()[header::ACCESS_CONTROL_ALLOW_METHODS],
+        "GET"
+    );
+    assert_eq!(
+        allowed.headers()[header::ACCESS_CONTROL_ALLOW_HEADERS],
+        "authorization"
+    );
+
+    let denied = preflight("https://other.example").await.unwrap();
+    assert!(
+        !denied
+            .headers()
+            .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+    );
+
+    let response = client
+        .get(url)
+        .header(header::ORIGIN, web_origin)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
+        web_origin
+    );
 }
 
 #[tokio::test]

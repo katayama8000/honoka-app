@@ -7,13 +7,14 @@ use std::{env, error::Error, net::SocketAddr};
 use axum::{
     Json, Router,
     extract::State,
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
 };
 use reqwest::Url;
 use serde::Serialize;
 use supabase::Supabase;
+use tower_http::cors::{AllowOrigin, CorsLayer};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -40,16 +41,46 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Err("SUPABASE_URL must be the HTTPS origin of the Supabase project".into());
     }
     let supabase = Supabase::new(url, &env::var("SUPABASE_PUBLISHABLE_KEY")?, table)?;
+    let web_origin = match env::var("HONOKA_WEB_ORIGIN") {
+        Ok(origin) => Some(parse_web_origin(&origin)?),
+        Err(env::VarError::NotPresent) => None,
+        Err(error) => return Err(error.into()),
+    };
     let listener = tokio::net::TcpListener::bind(address).await?;
     eprintln!("Listening on {}", listener.local_addr()?);
-    axum::serve(listener, app(supabase)).await?;
+    axum::serve(listener, app(supabase, web_origin)).await?;
     Ok(())
 }
 
-fn app(supabase: Supabase) -> Router {
+fn parse_web_origin(value: &str) -> Result<HeaderValue, Box<dyn Error>> {
+    let url = Url::parse(value)?;
+    if !matches!(url.scheme(), "http" | "https")
+        || url.host().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.path() != "/"
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err("HONOKA_WEB_ORIGIN must be an HTTP or HTTPS origin".into());
+    }
+    Ok(HeaderValue::from_str(&url.origin().ascii_serialization())?)
+}
+
+fn app(supabase: Supabase, web_origin: Option<HeaderValue>) -> Router {
+    let household = get(get_household);
+    let household = match web_origin {
+        Some(origin) => household.layer(
+            CorsLayer::new()
+                .allow_origin(AllowOrigin::list([origin]))
+                .allow_methods([Method::GET])
+                .allow_headers([header::AUTHORIZATION]),
+        ),
+        None => household,
+    };
     Router::new()
         .route("/health", get(|| async { "ok" }))
-        .route("/v1/household", get(get_household))
+        .route("/v1/household", household)
         .with_state(supabase)
 }
 
