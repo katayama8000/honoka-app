@@ -58,12 +58,16 @@ const SignInScreen = () => {
 
       setUser(user);
 
-      const token = await registerForPushNotificationsAsync();
-      if (token) {
-        await updateExpoPushToken(user.user_id, token);
+      if (Platform.OS !== "web") {
+        const token = await registerForPushNotificationsAsync();
+        if (token) {
+          await updateExpoPushToken(user.user_id, token);
+        }
       }
 
-      ToastAndroid.show("ログインした", ToastAndroid.SHORT);
+      if (Platform.OS === "android") {
+        ToastAndroid.show("ログインした", ToastAndroid.SHORT);
+      }
       push({ pathname: "/" });
     } catch (err) {
       if (err instanceof Error) {
