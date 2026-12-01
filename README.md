@@ -37,3 +37,5 @@ pnpm type-check
 pnpm run doctor
 eas build --profile preview --platform android
 ```
+
+See [the Rust API setup](backend/README.md) to run `honoka-api` locally.

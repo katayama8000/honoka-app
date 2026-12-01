@@ -1,0 +1,34 @@
+# honoka-api
+
+The Rust API uses the existing Supabase project. The household endpoint confirms
+the session with Supabase Auth and queries the Data API with the same user's token.
+Supabase applies its row-level security policies, and the API only returns a household
+associated with that user.
+
+## Run locally
+
+From `backend/`, export the Supabase project URL and the publishable or legacy
+anon key used by the Expo app.
+
+```sh
+export SUPABASE_URL=https://your-project.supabase.co
+export SUPABASE_PUBLISHABLE_KEY=your-publishable-key
+cargo run --locked
+```
+
+The default listener is `127.0.0.1:3000`. Set `HONOKA_BIND_ADDR` to change it.
+`HONOKA_ENV` defaults to `development`. Development and preview use
+`dev_couples`, and production uses `couples`.
+
+- `GET /health` checks that the API is listening.
+- `GET /v1/household` accepts `Authorization: Bearer <Supabase access token>`
+  and returns `{"couple_id": 123}`. It returns 401 for a missing or rejected session
+  and 404 when the signed-in user has no matching household.
+
+Set `EXPO_PUBLIC_HONOKA_API_URL` in the frontend environment to the API origin
+reachable by the mobile app. Use an HTTPS endpoint for remote builds. Leave it
+empty during rollout to keep the current Supabase lookup. Match the API's
+`HONOKA_ENV` to Expo's `EXPO_PUBLIC_APP_ENV` so the app and API use the same tables.
+
+Run the API tests with `cargo test --locked`. They use a local mock server and
+require no Supabase credentials.
