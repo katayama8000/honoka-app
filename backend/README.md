@@ -30,5 +30,10 @@ reachable by the mobile app. Use an HTTPS endpoint for remote builds. Leave it
 empty during rollout to keep the current Supabase lookup. Match the API's
 `HONOKA_ENV` to Expo's `EXPO_PUBLIC_APP_ENV` so the app and API use the same tables.
 
+For local Expo Web testing, start the API with `HONOKA_WEB_ORIGIN=http://localhost:8081`
+and set `EXPO_PUBLIC_HONOKA_API_URL=http://127.0.0.1:3000` in `frontend/.env`.
+Use the exact Expo Web origin, including the port shown by Expo. The API enables
+cross-origin requests to the household endpoint only when this setting is present.
+
 Run the API tests with `cargo test --locked`. They use a local mock server and
 require no Supabase credentials.
