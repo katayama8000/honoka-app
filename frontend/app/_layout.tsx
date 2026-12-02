@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import "react-native-reanimated";
 import { useAtom } from "jotai";
 import { useEffect, useState } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useUser } from "@/hooks/useUser";
 import { userAtom } from "@/state/user.state";
@@ -92,20 +93,43 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={DefaultTheme}>
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <Stack>
-          <Stack.Protected guard={isLoggedIn}>
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="(modal)/payment-modal" options={{ presentation: "modal" }} />
-            <Stack.Screen name="(modal)/subscription-modal" options={{ presentation: "modal" }} />
-            <Stack.Screen name="past-invoice-details" options={{ title: "請求書詳細" }} />
-          </Stack.Protected>
-          <Stack.Protected guard={!isLoggedIn}>
-            <Stack.Screen name="(auth)/sign-in" options={{ headerShown: false }} />
-            <Stack.Screen name="+not-found" />
-          </Stack.Protected>
-        </Stack>
+      <GestureHandlerRootView style={styles.root}>
+        <View style={styles.app}>
+          <Stack>
+            <Stack.Protected guard={isLoggedIn}>
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="(modal)/payment-modal" options={{ presentation: "modal" }} />
+              <Stack.Screen name="(modal)/subscription-modal" options={{ presentation: "modal" }} />
+              <Stack.Screen name="past-invoice-details" options={{ title: "請求書詳細" }} />
+            </Stack.Protected>
+            <Stack.Protected guard={!isLoggedIn}>
+              <Stack.Screen name="(auth)/sign-in" options={{ headerShown: false }} />
+              <Stack.Screen name="+not-found" />
+            </Stack.Protected>
+          </Stack>
+        </View>
       </GestureHandlerRootView>
     </ThemeProvider>
   );
 }
+
+// Web では画面幅いっぱいに伸びないよう、モバイル程度の幅で中央に寄せる
+const MOBILE_MAX_WIDTH = 480;
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    ...(Platform.OS === "web" && { backgroundColor: "#e4e4e7" }),
+  },
+  app: {
+    flex: 1,
+    ...(Platform.OS === "web" && {
+      width: "100%",
+      maxWidth: MOBILE_MAX_WIDTH,
+      alignSelf: "center",
+      overflow: "hidden",
+      backgroundColor: "#fff",
+      boxShadow: "0 0 24px rgba(0, 0, 0, 0.12)",
+    }),
+  },
+});
