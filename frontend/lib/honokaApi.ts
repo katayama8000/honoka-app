@@ -55,3 +55,30 @@ export const sendApiJson = async (apiUrl: string, path: string, method: "POST" |
   });
   if (!response.ok) throw new Error(`Honoka API request failed (HTTP ${response.status}).`);
 };
+
+export const requireHonokaApiUrl = () => {
+  if (!honokaApiUrl) throw new Error("Configure EXPO_PUBLIC_HONOKA_API_URL before using the Honoka API.");
+  return honokaApiUrl;
+};
+
+const requestHouseholdApi = async (householdId: number, path: string, init?: RequestInit) => {
+  const response = await requestApi(requireHonokaApiUrl(), `/v1/household/${householdId}${path}`, init);
+  if (!response.ok) throw new Error(`Honoka API request failed (HTTP ${response.status}).`);
+  return response;
+};
+
+export const readHouseholdApi = async <T>(householdId: number, path: string): Promise<T> => {
+  const response = await requestHouseholdApi(householdId, path);
+  return response.json();
+};
+
+export const mutateHouseholdApi = (
+  householdId: number,
+  path: string,
+  method: "POST" | "PATCH" | "DELETE",
+  body?: object,
+) =>
+  requestHouseholdApi(householdId, path, {
+    method,
+    ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  });

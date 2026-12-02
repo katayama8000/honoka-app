@@ -5,14 +5,18 @@ import * as TaskManager from "expo-task-manager";
 import { getDefaultStore } from "jotai";
 import { useEffect } from "react";
 import { subscriptionsAtom } from "@/state/subscription.state";
-import type { Subscription } from "@/types/Row";
+import { userAtom } from "@/state/user.state";
 
 const BACKGROUND_TASK_IDENTIFIER = "subscription-renewal-notification";
 
 TaskManager.defineTask(BACKGROUND_TASK_IDENTIFIER, async () => {
   try {
     const store = getDefaultStore();
-    const subscriptions = store.get(subscriptionsAtom) as Subscription[];
+    const snapshot = store.get(subscriptionsAtom);
+    if (!snapshot || snapshot.userId !== store.get(userAtom)?.user_id) {
+      return BackgroundTask.BackgroundTaskResult.Success;
+    }
+    const subscriptions = snapshot.data.subscriptions;
     const tomorrow = dayjs().add(1, "day").format("YYYY-MM-DD");
     for (const sub of subscriptions) {
       if (sub.next_billing_date === tomorrow) {

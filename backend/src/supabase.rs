@@ -1,6 +1,6 @@
 use std::error::Error;
 
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::{HeaderValue, Method, StatusCode};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use url::Url;
 use uuid::Uuid;
@@ -16,6 +16,8 @@ pub(crate) struct Supabase {
     client: reqwest::Client,
     #[cfg(target_arch = "wasm32")]
     api_key: HeaderValue,
+    rest_url: Url,
+    pub(crate) table_prefix: &'static str,
     auth_url: Url,
     couples_url: Url,
     users_url: Url,
@@ -39,6 +41,12 @@ impl Supabase {
             client: native_client(api_key)?,
             #[cfg(target_arch = "wasm32")]
             api_key,
+            rest_url: url.join("/rest/v1/")?,
+            table_prefix: if couples_table == "dev_couples" {
+                "dev_"
+            } else {
+                ""
+            },
             auth_url: url.join("/auth/v1/user")?,
             couples_url: url.join(&format!("/rest/v1/{couples_table}"))?,
             users_url: url.join(&format!("/rest/v1/{users_table}"))?,
@@ -114,7 +122,7 @@ impl Supabase {
             .append_pair("select", "user_id");
         let body = serde_json::json!({ "expo_push_token": expo_push_token });
         let updated: Vec<ProfileIdentity> = self
-            .request_json(url, token, "push token update", Some(body))
+            .request_json(url, token, "push token update", Method::PATCH, Some(body))
             .await?;
         Ok(updated.iter().any(|row| row.user_id == user_id))
     }
@@ -139,30 +147,58 @@ impl Supabase {
         self.get_json(url, token, "household lookup").await
     }
 
-    async fn get_json<T: DeserializeOwned>(
+    pub(crate) async fn has_household(
+        &self,
+        token: &str,
+        user_id: Uuid,
+        couple_id: i64,
+    ) -> Result<bool, ApiError> {
+        let user_id = user_id.to_string();
+        let households = self
+            .couples_for_user(token, &user_id, Some(couple_id))
+            .await?;
+        Ok(households
+            .iter()
+            .any(|row| row.id == couple_id && (row.user1_id == user_id || row.user2_id == user_id)))
+    }
+
+    pub(crate) fn table_url(&self, table: &str) -> Url {
+        self.rest_url
+            .join(&format!("{}{table}", self.table_prefix))
+            .expect("known table name")
+    }
+
+    pub(crate) fn rpc_url(&self, function: &str) -> Url {
+        self.rest_url
+            .join(&format!("rpc/{function}"))
+            .expect("known function name")
+    }
+
+    pub(crate) async fn get_json<T: DeserializeOwned>(
         &self,
         url: Url,
         token: &str,
         operation: &str,
     ) -> Result<T, ApiError> {
-        self.request_json(url, token, operation, None).await
+        self.request_json(url, token, operation, Method::GET, None)
+            .await
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    async fn request_json<T: DeserializeOwned>(
+    pub(crate) async fn request_json<T: DeserializeOwned>(
         &self,
         url: Url,
         token: &str,
         operation: &str,
-        patch: Option<serde_json::Value>,
+        method: Method,
+        body: Option<serde_json::Value>,
     ) -> Result<T, ApiError> {
-        let request = match patch {
-            Some(body) => self
-                .client
-                .patch(url)
+        let request = self.client.request(method, url);
+        let request = match body {
+            Some(body) => request
                 .header("prefer", "return=representation")
                 .json(&body),
-            None => self.client.get(url),
+            None => request,
         };
         let response = request.bearer_auth(token).send().await.map_err(|error| {
             eprintln!(
@@ -183,14 +219,15 @@ impl Supabase {
     }
 
     #[cfg(target_arch = "wasm32")]
-    async fn request_json<T: DeserializeOwned>(
+    pub(crate) async fn request_json<T: DeserializeOwned>(
         &self,
         url: Url,
         token: &str,
         operation: &str,
-        patch: Option<serde_json::Value>,
+        method: Method,
+        body: Option<serde_json::Value>,
     ) -> Result<T, ApiError> {
-        use worker::{Headers, Method, send::SendFuture};
+        use worker::{Headers, Method as WorkerMethod, send::SendFuture};
 
         // Worker's Fetch futures stay on the isolate thread, while Axum requires Send handlers.
         SendFuture::new(async {
@@ -208,7 +245,13 @@ impl Supabase {
             headers
                 .set("Authorization", &format!("Bearer {token}"))
                 .map_err(failed)?;
-            let (method, body) = match patch {
+            let method = match method {
+                Method::GET => WorkerMethod::Get,
+                Method::PATCH => WorkerMethod::Patch,
+                Method::POST => WorkerMethod::Post,
+                _ => return Err(ApiError::Upstream),
+            };
+            let body = match body {
                 Some(body) => {
                     headers
                         .set("prefer", "return=representation")
@@ -216,9 +259,9 @@ impl Supabase {
                     headers
                         .set("content-type", "application/json")
                         .map_err(failed)?;
-                    (Method::Patch, Some(body.to_string()))
+                    Some(body.to_string())
                 }
-                None => (Method::Get, None),
+                None => None,
             };
             let mut response = crate::worker_http::send(url.as_str(), method, headers, body)
                 .await
@@ -251,6 +294,8 @@ fn native_client(api_key: HeaderValue) -> Result<reqwest::Client, reqwest::Error
 fn check_status(status: StatusCode, operation: &str) -> Result<(), ApiError> {
     match status {
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(ApiError::Unauthorized),
+        StatusCode::CONFLICT => Err(ApiError::Conflict),
+        StatusCode::NOT_FOUND if operation == "close month" => Err(ApiError::ResourceNotFound),
         status if status.is_success() => Ok(()),
         status => {
             #[cfg(not(target_arch = "wasm32"))]

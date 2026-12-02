@@ -32,10 +32,9 @@ import { activeInvoiceAtom } from "../../state/invoice.state";
 import { userAtom } from "../../state/user.state";
 
 const HomeScreen: FC = () => {
-  const { payments, isRefreshing, deletePayment, isLoading } = usePayment();
-  const { initInvoice, unActiveInvoicesAll, turnInvoicePaid, fetchActiveInvoiceByCoupleId } = useInvoice();
-  const { fetchCoupleIdByUserId } = useCouple();
-  const { fetchPaymentsAllByMonthlyInvoiceId, setupRecurringPayments } = usePayment();
+  const { payments, isRefreshing, deletePayment, isLoading, fetchPaymentsAllByMonthlyInvoiceId } = usePayment(true);
+  const { closeMonth, fetchActiveInvoiceByCoupleId } = useInvoice();
+  const { fetchCoupleId } = useCouple();
   const { fetchPartner } = useUser();
   const [coupleId, setCoupleId] = useAtom(coupleIdAtom);
   const [activeInvoce, setActiveInvoice] = useAtom(activeInvoiceAtom);
@@ -55,14 +54,14 @@ const HomeScreen: FC = () => {
       const uid = currentUser.user_id;
       setUserId(uid);
 
-      const coupleId = await fetchCoupleIdByUserId(uid);
+      const coupleId = await fetchCoupleId();
       if (!coupleId) {
         throw new Error("coupleId is not found");
       }
       setCoupleId(coupleId);
 
       const [partnerData, activeInvoiceData] = await Promise.all([
-        fetchPartner(coupleId, uid),
+        fetchPartner(coupleId),
         fetchActiveInvoiceByCoupleId(coupleId),
       ]);
 
@@ -83,20 +82,20 @@ const HomeScreen: FC = () => {
   };
 
   const handleCloseMonth = async (coupleId: Couple["id"]) => {
+    if (!activeInvoce) return;
     Alert.alert("今月の精算を完了します", "よろしいですか？", [
       { text: "いいえ", style: "cancel" },
       {
         text: "はい",
         onPress: async () => {
-          await unActiveInvoicesAll(coupleId);
-          if (activeInvoce?.id) {
-            await turnInvoicePaid(activeInvoce.id);
+          try {
+            const invoice = await closeMonth(coupleId, activeInvoce.id);
+            setActiveInvoice(invoice);
+            Alert.alert("精算が完了しました", "今月もパートナーを大事にね！");
+          } catch (error) {
+            console.error("Error closing the month:", error);
+            Alert.alert("精算に失敗しました", "もう一度お試しください。");
           }
-          await initInvoice(coupleId);
-          await setupRecurringPayments(coupleId);
-          const activeInvoice = await fetchActiveInvoiceByCoupleId(coupleId);
-          setActiveInvoice(activeInvoice ?? null);
-          Alert.alert("精算が完了しました", "今月もパートナーを大事にね！");
         },
       },
     ]);
@@ -184,7 +183,7 @@ type PaymentListProps = {
   payments: PaymentRow[];
   isRefreshing: boolean;
   fetchAllPaymentsByMonthlyInvoiceId: (id: Payment["monthly_invoice_id"]) => void;
-  deletePayment: (id: PaymentRow["id"]) => Promise<void>;
+  deletePayment: (id: PaymentRow["id"]) => Promise<boolean>;
   routerPush: (href: Href) => void;
   updateActiveInvoice: () => Promise<void>;
   userId: string | null;
@@ -205,12 +204,15 @@ const PaymentList: FC<PaymentListProps> = ({
   partnerName,
 }) => (
   <FlatList
-    data={payments.sort((a, b) => b.id - a.id)}
+    data={[...payments].sort((a, b) => b.id - a.id)}
     renderItem={({ item }) => (
       <PaymentItem
         payment={item}
         routerPush={routerPush}
         deletePayment={deletePayment}
+        refreshPayments={() => {
+          if (activeInvoiceId !== null) void fetchAllPaymentsByMonthlyInvoiceId(activeInvoiceId);
+        }}
         userId={userId}
         currentUserName={currentUserName}
         partnerName={partnerName}
@@ -259,7 +261,8 @@ const GithubIssueLink: FC = () => {
 };
 
 type PaymentItemProps = {
-  deletePayment: (id: PaymentRow["id"]) => Promise<void>;
+  deletePayment: (id: PaymentRow["id"]) => Promise<boolean>;
+  refreshPayments: () => void;
   routerPush: (href: Href) => void;
   payment: PaymentRow;
   userId: string | null;
@@ -269,14 +272,13 @@ type PaymentItemProps = {
 
 const PaymentItem: FC<PaymentItemProps> = ({
   deletePayment,
+  refreshPayments,
   routerPush,
   payment,
   userId,
   currentUserName,
   partnerName,
 }) => {
-  const { fetchPaymentsAllByMonthlyInvoiceId } = usePayment();
-  const [activeInvoce] = useAtom(activeInvoiceAtom);
   const isOwner = payment.owner_id === userId;
 
   const handleDeletePayment = async () => {
@@ -286,10 +288,10 @@ const PaymentItem: FC<PaymentItemProps> = ({
         text: "削除",
         style: "destructive",
         onPress: async () => {
-          await deletePayment(payment.id);
-          if (activeInvoce === null) return;
-          ToastAndroid.show("削除しました", ToastAndroid.SHORT);
-          await fetchPaymentsAllByMonthlyInvoiceId(activeInvoce.id);
+          if (await deletePayment(payment.id)) {
+            ToastAndroid?.show("削除しました", ToastAndroid.SHORT);
+            refreshPayments();
+          }
         },
       },
     ]);

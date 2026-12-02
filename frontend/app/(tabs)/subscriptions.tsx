@@ -41,7 +41,7 @@ const SubscriptionsScreen: FC = () => {
   useEffect(() => {
     const fetchPartnerInfo = async () => {
       if (coupleId && currentUser?.user_id) {
-        const partnerData = await fetchPartner(coupleId, currentUser.user_id);
+        const partnerData = await fetchPartner(coupleId);
         if (partnerData) {
           setPartner(partnerData);
         }

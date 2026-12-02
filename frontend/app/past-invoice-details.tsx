@@ -29,7 +29,6 @@ export default function PastInvoiceDetailsScreen() {
     }
   }, [date, setOptions]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: id changes trigger payment fetch
   useEffect(() => {
     (async () => {
       if (typeof id === "string") {
@@ -37,7 +36,7 @@ export default function PastInvoiceDetailsScreen() {
         if (payment) setMonthlyPayments(payment);
       }
     })();
-  }, [id]);
+  }, [id, fetchPaymentsAllByMonthlyInvoiceId]);
 
   const renderItem = ({ item }: { item: Payment }) => {
     const isOwner = item.owner_id === userId;
