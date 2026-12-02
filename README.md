@@ -52,6 +52,9 @@ from `backend/` for the API.
 - [Deploy Rust API production](.github/workflows/deploy-backend-production.yml)
   runs manually from `main`. See the [backend deploy instructions](backend/README.md)
   for setup and migration order.
+- [Deploy Web Production](.github/workflows/deploy-web-production.yml) runs
+  manually from GitHub Actions on `main`. It exports the Expo web app and
+  publishes it to [Expo Hosting](https://household-account-book.expo.app/).
 - [EAS Build](.github/workflows/eas-build.yml) builds the Expo app. Select the
   `preview` or `production` profile and your platform. For an Android preview
   from the CLI, run `eas build --profile preview --platform android` from
