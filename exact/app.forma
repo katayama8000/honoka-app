@@ -1,0 +1,10 @@
+forma honoka
+
+theme
+  surface.page = light-dark(#f3e5f5, #1c1226)
+  surface.card = light-dark(#fdfbff, #2a1b36)
+  surface.accent = light-dark(#e9d7f6, #39244c)
+  stroke.card = light-dark(#e1bee7, #594369)
+  text.main = light-dark(#3a1956, #f3eafa)
+  text.muted = light-dark(#674984, #cbb5db)
+  text.accent = light-dark(#4a148c, #e1c5ff)

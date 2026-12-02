@@ -24,5 +24,11 @@
     "HONOKA_API_URL",
     "HONOKA_SUPABASE_URL",
     "HONOKA_SUPABASE_KEY"
+  ],
+  "icons": [
+    {
+      "src": "assets/honoka.png",
+      "purpose": "any"
+    }
   ]
 }

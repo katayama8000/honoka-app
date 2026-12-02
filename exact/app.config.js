@@ -7,6 +7,6 @@ module.exports = {
   slug: "household-account-book",
   name: app.name,
   version,
-  android: { package: host.android.id, versionCode: 1 },
+  android: { package: host.android.id, versionCode: 2 },
   extra: { eas: { projectId: "018a6711-ac8c-41b8-830c-279089162afa" } },
 };

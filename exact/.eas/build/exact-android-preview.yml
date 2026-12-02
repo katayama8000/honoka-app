@@ -18,7 +18,7 @@ build:
         command: |
           set -eu
           export EXACT_VERSION="$(bun -p 'require("./package.json").version')"
-          export EXACT_BUILD_NUMBER=1
+          export EXACT_BUILD_NUMBER=2
           export EXACT_UPDATE_TRUST=production
           export HONOKA_API_URL="${EXPO_PUBLIC_HONOKA_API_URL:?Configure the preview API URL in EAS}"
           export HONOKA_SUPABASE_KEY="${EXPO_PUBLIC_SUPABASE_KEY:?Configure the Supabase publishable key in EAS preview}"
