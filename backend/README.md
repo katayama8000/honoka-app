@@ -37,3 +37,39 @@ cross-origin requests to the household endpoint only when this setting is presen
 
 Run the API tests with `cargo test --locked`. They use a local mock server and
 require no Supabase credentials.
+
+## Cloudflare Workers preview
+
+The Worker serves the same `/health` and `/v1/household` routes as the local
+server. `wrangler.toml` configures a separate `honoka-api-preview` Worker that
+uses the preview tables.
+
+From `backend/`, install the WebAssembly target and the Rust Worker builder.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install --locked --version 0.9.0 worker-build
+```
+
+Create `backend/.dev.vars` with the following values. For Expo Web, set
+`HONOKA_WEB_ORIGIN` to the exact origin of the Web app. Omit that line for a
+native-only preview.
+
+```dotenv
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_PUBLISHABLE_KEY=your-publishable-key
+HONOKA_WEB_ORIGIN=http://localhost:8081
+```
+
+Run `npx wrangler dev` from `backend/`, then check `http://localhost:8787/health`.
+For the hosted preview, update `HONOKA_WEB_ORIGIN` to the hosted Expo Web origin
+if applicable, then deploy from `backend/`.
+
+```sh
+npx wrangler login
+npx wrangler deploy --secrets-file .dev.vars
+```
+
+Check `/health` at the resulting HTTPS URL, set that URL as
+`EXPO_PUBLIC_HONOKA_API_URL` in Expo preview, and verify household loading with a
+signed-in preview account.
