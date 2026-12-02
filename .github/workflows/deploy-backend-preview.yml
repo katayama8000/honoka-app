@@ -1,0 +1,52 @@
+name: Deploy Rust API preview
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/deploy-backend-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-backend-preview
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: preview
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: stable
+      WRANGLER_SEND_METRICS: 'false'
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Set up Rust and the Worker builder
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          cargo install --locked --version 0.9.0 worker-build
+      - name: Run Rust tests
+        run: cargo test --locked
+      - name: Deploy the preview Worker
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4.170.0 deploy --keep-vars
+      - name: Check the preview endpoint
+        run: |
+          response=$(curl --fail --silent --show-error --max-time 10 --retry 6 --retry-all-errors --retry-delay 3 \
+            https://honoka-api-preview.tattu-0310.workers.dev/health)
+          test "$response" = 'ok'
