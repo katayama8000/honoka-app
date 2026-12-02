@@ -21,7 +21,7 @@ HouseHold Account Book is a personal finance app designed to help manage and tra
 ## Setup and Run
 
 Install and run the Expo app from `frontend/`. Copy `.env.dist` to `.env`
-and fill in the environment values before starting Expo.
+and fill in the environment values. Start the Rust API before using the app.
 
 ```bash
 cd frontend

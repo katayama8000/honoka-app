@@ -36,15 +36,29 @@ The default listener is `127.0.0.1:3000`. Set `HONOKA_BIND_ADDR` to change it.
   reads the recipient from Supabase. It returns 204 when Expo accepts the message
   or the partner has no usable push token.
 
-Set `EXPO_PUBLIC_HONOKA_API_URL` in the frontend environment to the API origin
-reachable by the mobile app. Use an HTTPS endpoint for remote builds. Leave it
-empty during rollout to keep the current Supabase lookup. Match the API's
-`HONOKA_ENV` to Expo's `EXPO_PUBLIC_APP_ENV` so the app and API use the same tables.
+- `GET /v1/household/{couple_id}/invoices` lists invoices with a balance from the
+  caller's perspective. Append `/active` to read the active invoice.
+- `GET /v1/household/{couple_id}/invoices/{invoice_id}/payments` lists live payments.
+  The same invoice's `/balance` endpoint returns its signed balance.
+- `POST /v1/household/{couple_id}/payments` adds a payment to the active invoice.
+  Only the owner can patch or soft-delete a payment by ID.
+- `POST /v1/household/{couple_id}/invoices/{invoice_id}/close` closes the specified
+  active invoice and creates its successor in a single transaction. Retrying that
+  invoice ID does not insert the successor or its recurring payments again.
+
+Apply [the invoice transaction migration](../db/sql/household_invoice_transactions.sql)
+to the Supabase project before deploying these routes. It adds authenticated RPCs to
+both the preview and production table sets. Deploy and check the API before
+publishing an Expo build that uses the routes.
+
+Set `EXPO_PUBLIC_HONOKA_API_URL` to the API origin reachable from the Expo app. Use
+HTTPS for remote builds. Match the API's `HONOKA_ENV` to Expo's
+`EXPO_PUBLIC_APP_ENV` so the app and API use the same tables. Expo still uses
+Supabase Auth for sign-in and session refresh.
 
 For local Expo Web testing, start the API with `HONOKA_WEB_ORIGIN=http://localhost:8081`
 and set `EXPO_PUBLIC_HONOKA_API_URL=http://127.0.0.1:3000` in `frontend/.env`.
-Use the exact Expo Web origin, including the port shown by Expo. The API enables
-cross-origin requests to the household endpoint only when this setting is present.
+Use the exact Expo Web origin, including the port shown by Expo. The API allows cross-origin requests to signed-in routes only from this origin.
 
 Run the API tests with `cargo test --locked`. They use a local mock server and
 require no Supabase credentials.
