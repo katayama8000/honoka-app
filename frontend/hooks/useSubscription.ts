@@ -1,217 +1,94 @@
 import { useAtom } from "jotai";
 import { useCallback, useEffect, useState } from "react";
 import { ToastAndroid } from "react-native";
-import { couple_subscriptions_table } from "@/constants/Table";
-import { supabase } from "@/lib/supabase";
+import { mutateHouseholdApi, readHouseholdApi } from "@/lib/honokaApi";
 import type { Subscription } from "@/types/Row";
 import { coupleIdAtom } from "../state/couple.state";
-import { subscriptionsAtom } from "../state/subscription.state";
+import { type SubscriptionSnapshot, subscriptionsAtom } from "../state/subscription.state";
 import { userAtom } from "../state/user.state";
 
+type SubscriptionInput = Pick<Subscription, "service_name" | "monthly_amount" | "billing_cycle" | "next_billing_date">;
+
+const emptySnapshot: SubscriptionSnapshot = { subscriptions: [], myAmount: 0, partnerAmount: 0, total: 0 };
+
 export const useSubscription = () => {
-  const [subscriptions, setSubscriptions] = useAtom(subscriptionsAtom);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [snapshot, setSnapshot] = useAtom(subscriptionsAtom);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [coupleId] = useAtom(coupleIdAtom);
   const [user] = useAtom(userAtom);
+  const userId = user?.user_id;
+  const data = snapshot?.coupleId === coupleId && snapshot.userId === userId ? snapshot.data : emptySnapshot;
 
-  // サブスクリプション一覧を取得
-  const fetchSubscriptions = useCallback(async (): Promise<void> => {
-    if (!coupleId) return;
-
+  const fetchSubscriptions = useCallback(async () => {
+    if (!coupleId || !userId) return;
     try {
       setIsLoading(true);
-      const { data, error } = await supabase
-        .from(couple_subscriptions_table)
-        .select("*")
-        .eq("couple_id", coupleId)
-        .eq("is_active", true)
-        .order("created_at", { ascending: false });
-
-      if (error) {
-        console.error("Error fetching subscriptions:", error);
-        ToastAndroid.show("サブスクリプションの取得に失敗しました", ToastAndroid.SHORT);
-        return;
-      }
-
-      setSubscriptions(data || []);
+      const data = await readHouseholdApi<SubscriptionSnapshot>(coupleId, "/subscriptions");
+      setSnapshot({ coupleId, userId, data });
     } catch (error) {
       console.error("Error fetching subscriptions:", error);
-      ToastAndroid.show("サブスクリプションの取得に失敗しました", ToastAndroid.SHORT);
+      ToastAndroid?.show("サブスクリプションの取得に失敗しました", ToastAndroid.SHORT);
     } finally {
       setIsLoading(false);
     }
-  }, [coupleId, setSubscriptions]);
+  }, [coupleId, userId, setSnapshot]);
 
-  // カップルIDが変更されたらサブスクリプション一覧を取得
   useEffect(() => {
-    if (coupleId) {
-      fetchSubscriptions();
-    }
-  }, [coupleId, fetchSubscriptions]);
-
-  // パラメータを受け取るサブスクリプション追加関数
-  const addSubscriptionWithData = useCallback(
-    async (subscriptionData: {
-      service_name: string;
-      monthly_amount: number;
-      billing_cycle: Subscription["billing_cycle"];
-      next_billing_date: string;
-    }): Promise<boolean> => {
-      if (!coupleId) {
-        ToastAndroid?.show("カップルIDが見つかりません", ToastAndroid.SHORT);
-        return false;
-      }
-
-      if (!user?.id) {
-        ToastAndroid?.show("ユーザー情報が見つかりません", ToastAndroid.SHORT);
-        return false;
-      }
-
-      try {
-        setIsLoading(true);
-        const { data, error } = await supabase
-          .from(couple_subscriptions_table)
-          .insert({
-            couple_id: coupleId,
-            service_name: subscriptionData.service_name,
-            monthly_amount: subscriptionData.monthly_amount,
-            billing_cycle: subscriptionData.billing_cycle,
-            next_billing_date: subscriptionData.next_billing_date,
-            is_active: true,
-            user_id: user.user_id,
-          })
-          .select()
-          .single();
-
-        if (error) {
-          console.error("Error adding subscription:", error);
-          ToastAndroid?.show("サブスクリプションの追加に失敗しました", ToastAndroid.SHORT);
-          return false;
-        }
-
-        setSubscriptions((prev) => [data, ...prev]);
-        ToastAndroid?.show("サブスクリプションを追加しました", ToastAndroid.SHORT);
-        return true;
-      } catch (error) {
-        console.error("Error adding subscription:", error);
-        ToastAndroid?.show("サブスクリプションの追加に失敗しました", ToastAndroid.SHORT);
-        return false;
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [coupleId, user?.id, user?.user_id, setSubscriptions],
-  );
-
-  // サブスクリプションを更新
-  const updateSubscription = useCallback(
-    async (
-      id: number,
-      updates: Partial<Pick<Subscription, "service_name" | "monthly_amount" | "billing_cycle" | "next_billing_date">>,
-    ): Promise<boolean> => {
-      try {
-        setIsLoading(true);
-        const { data, error } = await supabase
-          .from(couple_subscriptions_table)
-          .update(updates)
-          .eq("id", id)
-          .select()
-          .single();
-
-        if (error) {
-          console.error("Error updating subscription:", error);
-          ToastAndroid?.show("サブスクリプションの更新に失敗しました", ToastAndroid.SHORT);
-          return false;
-        }
-
-        setSubscriptions((prev) => prev.map((sub) => (sub.id === id ? data : sub)));
-        ToastAndroid?.show("サブスクリプションを更新しました", ToastAndroid.SHORT);
-        return true;
-      } catch (error) {
-        console.error("Error updating subscription:", error);
-        ToastAndroid?.show("サブスクリプションの更新に失敗しました", ToastAndroid.SHORT);
-        return false;
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [setSubscriptions],
-  );
-
-  // サブスクリプションを削除（論理削除）
-  const deleteSubscription = useCallback(
-    async (id: number): Promise<boolean> => {
-      try {
-        setIsLoading(true);
-        const { count, error } = await supabase
-          .from(couple_subscriptions_table)
-          .update({ is_active: false }, { count: "exact" })
-          .eq("id", id)
-          .eq("is_active", true);
-
-        if (error || count !== 1) {
-          console.error("Error deleting subscription:", error);
-          ToastAndroid?.show("サブスクリプションの削除に失敗しました", ToastAndroid.SHORT);
-          return false;
-        }
-
-        setSubscriptions((prev) => prev.filter((sub) => sub.id !== id));
-        ToastAndroid?.show("サブスクリプションを削除しました", ToastAndroid.SHORT);
-        return true;
-      } catch (error) {
-        console.error("Error deleting subscription:", error);
-        ToastAndroid?.show("サブスクリプションの削除に失敗しました", ToastAndroid.SHORT);
-        return false;
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [setSubscriptions],
-  );
-
-  // リフレッシュ処理
-  const refreshSubscriptions = useCallback(async (): Promise<void> => {
-    setIsRefreshing(true);
-    await fetchSubscriptions();
-    setIsRefreshing(false);
+    void fetchSubscriptions();
   }, [fetchSubscriptions]);
 
-  // 自分の月額合計を計算
-  const getMyMonthlyAmount = useCallback((): number => {
-    return subscriptions
-      .filter((sub) => sub.user_id === user?.user_id)
-      .reduce((total, sub) => {
-        const monthlyAmount = sub.billing_cycle === "yearly" ? Math.round(sub.monthly_amount / 12) : sub.monthly_amount;
-        return total + monthlyAmount;
-      }, 0);
-  }, [subscriptions, user?.user_id]);
+  const saveSubscription = useCallback(
+    async (path: string, method: "POST" | "PATCH" | "DELETE", action: string, body?: SubscriptionInput) => {
+      if (!coupleId || !userId) return false;
+      setIsLoading(true);
+      try {
+        await mutateHouseholdApi(coupleId, path, method, body);
+        await fetchSubscriptions();
+        ToastAndroid?.show(`サブスクリプションを${action}しました`, ToastAndroid.SHORT);
+        return true;
+      } catch (error) {
+        console.error(`Subscription request failed (${method}):`, error);
+        ToastAndroid?.show(`サブスクリプションの${action}に失敗しました`, ToastAndroid.SHORT);
+        return false;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [coupleId, userId, fetchSubscriptions],
+  );
 
-  // パートナーの月額合計を計算
-  const getPartnerMonthlyAmount = useCallback((): number => {
-    return subscriptions
-      .filter((sub) => sub.user_id !== user?.user_id)
-      .reduce((total, sub) => {
-        const monthlyAmount = sub.billing_cycle === "yearly" ? Math.round(sub.monthly_amount / 12) : sub.monthly_amount;
-        return total + monthlyAmount;
-      }, 0);
-  }, [subscriptions, user?.user_id]);
+  const addSubscriptionWithData = useCallback(
+    (input: SubscriptionInput) => saveSubscription("/subscriptions", "POST", "追加", input),
+    [saveSubscription],
+  );
 
-  // 月額の詳細情報を取得
-  const getMonthlyAmountBreakdown = useCallback(() => {
-    const myAmount = getMyMonthlyAmount();
-    const partnerAmount = getPartnerMonthlyAmount();
-    const total = myAmount + partnerAmount;
+  const updateSubscription = useCallback(
+    (id: number, input: SubscriptionInput) => saveSubscription(`/subscriptions/${id}`, "PATCH", "更新", input),
+    [saveSubscription],
+  );
 
-    return {
-      myAmount,
-      partnerAmount,
-      total,
-    };
-  }, [getMyMonthlyAmount, getPartnerMonthlyAmount]);
+  const deleteSubscription = useCallback(
+    (id: number) => saveSubscription(`/subscriptions/${id}`, "DELETE", "削除"),
+    [saveSubscription],
+  );
+
+  const refreshSubscriptions = useCallback(async () => {
+    setIsRefreshing(true);
+    try {
+      await fetchSubscriptions();
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [fetchSubscriptions]);
+
+  const getMonthlyAmountBreakdown = useCallback(
+    () => ({ myAmount: data.myAmount, partnerAmount: data.partnerAmount, total: data.total }),
+    [data.myAmount, data.partnerAmount, data.total],
+  );
 
   return {
-    subscriptions,
+    subscriptions: data.subscriptions,
     isLoading,
     isRefreshing,
     addSubscriptionWithData,

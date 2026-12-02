@@ -14,6 +14,7 @@ use crate::{ApiError, Supabase, authenticated_session, private_json};
 const INVOICE_FIELDS: &str = "id,couple_id,month,year,active,is_paid,created_at,updated_at";
 const PAYMENT_FIELDS: &str =
     "id,monthly_invoice_id,amount,item,memo,owner_id,created_at,updated_at,deleted_at";
+const SUBSCRIPTION_FIELDS: &str = "id,couple_id,user_id,service_name,monthly_amount,billing_cycle,next_billing_date,created_at,is_active";
 
 pub(crate) fn routes() -> Router<Supabase> {
     Router::new()
@@ -38,6 +39,14 @@ pub(crate) fn routes() -> Router<Supabase> {
         .route(
             "/v1/household/{household}/payments/{payment}",
             patch(update_payment).delete(delete_payment),
+        )
+        .route(
+            "/v1/household/{household}/subscriptions",
+            get(subscriptions).post(add_subscription),
+        )
+        .route(
+            "/v1/household/{household}/subscriptions/{subscription}",
+            patch(update_subscription).delete(delete_subscription),
         )
         .layer(DefaultBodyLimit::max(16_384))
 }
@@ -352,4 +361,171 @@ async fn close_month(
         "p_preview": !database.table_prefix.is_empty(), "p_household": household, "p_invoice": invoice,
     }))).await?;
     Ok(private_json(invoice))
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum BillingCycle {
+    Monthly,
+    Yearly,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct SubscriptionInput {
+    service_name: String,
+    monthly_amount: i64,
+    billing_cycle: BillingCycle,
+    next_billing_date: String,
+}
+
+impl SubscriptionInput {
+    fn validate(&self) -> Result<(), ApiError> {
+        if self.service_name.is_empty()
+            || !safe_amount(self.monthly_amount)
+            || self.next_billing_date.len() != 10
+            || self.next_billing_date.parse::<chrono::NaiveDate>().is_err()
+        {
+            return Err(ApiError::InvalidData);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+struct Subscription {
+    id: i64,
+    couple_id: i64,
+    user_id: Option<Uuid>,
+    service_name: String,
+    monthly_amount: i64,
+    billing_cycle: BillingCycle,
+    next_billing_date: String,
+    created_at: String,
+    is_active: bool,
+}
+
+fn monthly_amount(subscription: &Subscription) -> i64 {
+    match subscription.billing_cycle {
+        BillingCycle::Monthly => subscription.monthly_amount,
+        // Math.round(amount / 12), including negative legacy amounts and ties toward +infinity.
+        BillingCycle::Yearly => {
+            let amount = subscription.monthly_amount;
+            amount.div_euclid(12) + i64::from(amount.rem_euclid(12) >= 6)
+        }
+    }
+}
+
+fn scoped_subscriptions(database: &Supabase, household: i64) -> Url {
+    let mut url = database.table_url("couple_subscriptions");
+    url.query_pairs_mut()
+        .append_pair("couple_id", &format!("eq.{household}"))
+        .append_pair("is_active", "eq.true");
+    url
+}
+
+async fn subscriptions(
+    State(database): State<Supabase>,
+    Path(household): Path<i64>,
+    headers: HeaderMap,
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let (token, user) = household_session(&database, &headers, household).await?;
+    let mut url = scoped_subscriptions(&database, household);
+    url.query_pairs_mut()
+        .append_pair("select", SUBSCRIPTION_FIELDS);
+    let rows: Vec<Subscription> = all_rows(
+        &database,
+        token,
+        url,
+        "subscriptions",
+        "created_at.desc,id.desc",
+    )
+    .await?;
+    let (mut my_amount, mut partner_amount) = (0_i64, 0_i64);
+    for subscription in &rows {
+        let total = if subscription.user_id == Some(user) {
+            &mut my_amount
+        } else {
+            &mut partner_amount
+        };
+        *total = total
+            .checked_add(monthly_amount(subscription))
+            .ok_or(ApiError::Upstream)?;
+    }
+    let total = my_amount
+        .checked_add(partner_amount)
+        .ok_or(ApiError::Upstream)?;
+    Ok(private_json(json!({
+        "subscriptions": rows, "myAmount": my_amount, "partnerAmount": partner_amount, "total": total,
+    })))
+}
+
+async fn add_subscription(
+    State(database): State<Supabase>,
+    Path(household): Path<i64>,
+    headers: HeaderMap,
+    Json(subscription): Json<SubscriptionInput>,
+) -> Result<StatusCode, ApiError> {
+    let (token, user) = household_session(&database, &headers, household).await?;
+    subscription.validate()?;
+    let mut url = database.table_url("couple_subscriptions");
+    url.query_pairs_mut().append_pair("select", "id");
+    let mut body = json!(subscription);
+    body["couple_id"] = json!(household);
+    body["user_id"] = json!(user);
+    body["is_active"] = json!(true);
+    let _: Vec<Value> = database
+        .request_json(url, token, "add subscription", Method::POST, Some(body))
+        .await?;
+    Ok(StatusCode::CREATED)
+}
+
+async fn change_subscription(
+    database: &Supabase,
+    headers: &HeaderMap,
+    household: i64,
+    subscription: i64,
+    change: Value,
+) -> Result<StatusCode, ApiError> {
+    let (token, user) = household_session(database, headers, household).await?;
+    let mut url = scoped_subscriptions(database, household);
+    url.query_pairs_mut()
+        .append_pair("id", &format!("eq.{subscription}"))
+        .append_pair("user_id", &format!("eq.{user}"))
+        .append_pair("select", "id");
+    let rows: Vec<Value> = database
+        .request_json(
+            url,
+            token,
+            "update subscription",
+            Method::PATCH,
+            Some(change),
+        )
+        .await?;
+    changed_one(rows)
+}
+
+async fn update_subscription(
+    State(database): State<Supabase>,
+    Path((household, subscription)): Path<(i64, i64)>,
+    headers: HeaderMap,
+    Json(change): Json<SubscriptionInput>,
+) -> Result<StatusCode, ApiError> {
+    change.validate()?;
+    change_subscription(&database, &headers, household, subscription, json!(change)).await
+}
+
+async fn delete_subscription(
+    State(database): State<Supabase>,
+    Path((household, subscription)): Path<(i64, i64)>,
+    headers: HeaderMap,
+) -> Result<StatusCode, ApiError> {
+    change_subscription(
+        &database,
+        &headers,
+        household,
+        subscription,
+        json!({"is_active": false}),
+    )
+    .await
 }
