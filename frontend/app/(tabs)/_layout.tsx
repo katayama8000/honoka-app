@@ -1,5 +1,6 @@
 import { Tabs } from "expo-router";
 import { useAtom } from "jotai";
+import { Platform } from "react-native";
 import { TabBarIcon } from "@/components/navigation/TabBarIcon";
 import { Colors } from "@/constants/Colors";
 import { activeInvoiceAtom } from "../../state/invoice.state";
@@ -15,6 +16,7 @@ export default function TabLayout() {
           fontSize: 12,
           fontWeight: "bold",
         },
+        ...(Platform.OS === "web" && { tabBarStyle: { height: 64, paddingBottom: 8 } }),
         headerShown: true,
         headerStyle: {
           backgroundColor: Colors.primary,
