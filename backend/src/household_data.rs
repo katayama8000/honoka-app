@@ -14,7 +14,6 @@ use crate::{ApiError, Supabase, authenticated_session, private_json};
 const INVOICE_FIELDS: &str = "id,couple_id,month,year,active,is_paid,created_at,updated_at";
 const PAYMENT_FIELDS: &str =
     "id,monthly_invoice_id,amount,item,memo,owner_id,created_at,updated_at,deleted_at";
-const SUBSCRIPTION_FIELDS: &str = "id,couple_id,user_id,service_name,monthly_amount,billing_cycle,next_billing_date,created_at,is_active";
 
 pub(crate) fn routes() -> Router<Supabase> {
     Router::new()
