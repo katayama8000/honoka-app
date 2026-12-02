@@ -4,8 +4,8 @@ import { Slot, Stack, useRouter } from "expo-router";
 import { hideAsync, preventAutoHideAsync } from "expo-splash-screen";
 import { supabase } from "@/lib/supabase";
 import "react-native-reanimated";
-import { useAtom } from "jotai";
-import { useEffect, useState } from "react";
+import { useSetAtom } from "jotai";
+import { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useUser } from "@/hooks/useUser";
@@ -15,7 +15,8 @@ preventAutoHideAsync();
 
 export default function RootLayout() {
   const { fetchUser } = useUser();
-  const [_, setUser] = useAtom(userAtom);
+  const setUser = useSetAtom(userAtom);
+  const loggedIn = useRef(false);
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
   const [isInitialized, setIsInitialized] = useState<boolean>(false);
   const router = useRouter();
@@ -29,14 +30,17 @@ export default function RootLayout() {
   }, [loaded]);
 
   // 認証状態の初期化を統合
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 初期化時のみ実行したいため
   useEffect(() => {
+    const updateLogin = (value: boolean) => {
+      loggedIn.current = value;
+      setIsLoggedIn(value);
+    };
     const initializeAuth = async () => {
       try {
         const { data, error } = await supabase.auth.getSession();
 
         if (error || !data?.session?.user) {
-          setIsLoggedIn(false);
+          updateLogin(false);
           setIsInitialized(true);
           return;
         }
@@ -46,18 +50,18 @@ export default function RootLayout() {
         // ユーザー情報を取得
         const user = await fetchUser(uid);
         if (!user) {
-          setIsLoggedIn(false);
+          updateLogin(false);
           setIsInitialized(true);
           return;
         }
 
         setUser(user);
-        setIsLoggedIn(true);
+        updateLogin(true);
         setIsInitialized(true);
         // 認証済みの場合は明示的に遷移しない（Stack.Protectedに任せる）
       } catch (error) {
         console.error("Authentication initialization error:", error);
-        setIsLoggedIn(false);
+        updateLogin(false);
         setIsInitialized(true);
       }
     };
@@ -71,22 +75,22 @@ export default function RootLayout() {
       switch (event) {
         case "SIGNED_IN":
           if (session?.user) {
-            setIsLoggedIn(true);
-            // 既にログイン済みの場合は遷移しない
-            if (!isLoggedIn) {
+            const wasLoggedIn = loggedIn.current;
+            updateLogin(true);
+            if (!wasLoggedIn) {
               router.replace("/(tabs)");
             }
           }
           break;
         case "SIGNED_OUT":
-          setIsLoggedIn(false);
+          updateLogin(false);
           router.replace("/(auth)/sign-in");
           break;
       }
     });
 
     return () => subscription.unsubscribe();
-  }, []);
+  }, [fetchUser, router, setUser]);
 
   // フォントがロードされていない、または認証状態が初期化されていない場合はスプラッシュスクリーンを表示
   if (!loaded || !isInitialized) return <Slot />;

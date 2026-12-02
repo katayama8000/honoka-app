@@ -3,7 +3,7 @@ import { fetchHouseholdPartner, fetchOwnProfile, requireHonokaApiUrl, sendApiJso
 import type { Couple, User as TUser } from "@/types/Row";
 
 export const useUser = () => {
-  const fetchUser = async (userId: TUser["user_id"]) => {
+  const fetchUser = useCallback(async (userId: TUser["user_id"]) => {
     try {
       const profile = await fetchOwnProfile(requireHonokaApiUrl());
       return profile?.user_id === userId ? profile : undefined;
@@ -11,7 +11,7 @@ export const useUser = () => {
       console.error("Error loading the profile:", error);
       return undefined;
     }
-  };
+  }, []);
 
   const updateExpoPushToken = async (expoPushToken: string) => {
     try {

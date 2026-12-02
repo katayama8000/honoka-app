@@ -44,7 +44,6 @@ const HomeScreen: FC = () => {
   const [userId, setUserId] = useState<string | null>(null);
   const [partner, setPartner] = useState<User | null>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: initialization effect should only run on user_id change
   useEffect(() => {
     if (!currentUser?.user_id) {
       return;
@@ -70,7 +69,7 @@ const HomeScreen: FC = () => {
       }
       setActiveInvoice(activeInvoiceData ?? null);
     })().catch((error) => console.error("Error loading the household:", error));
-  }, [currentUser?.user_id]);
+  }, [currentUser?.user_id, fetchActiveInvoiceByCoupleId, fetchCoupleId, fetchPartner, setActiveInvoice, setCoupleId]);
 
   const updateActiveInvoice = async () => {
     if (!coupleId) {

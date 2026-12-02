@@ -1,7 +1,7 @@
 import { version } from "../../package.json";
 
 // curl http://localhost:8081/api/version
-export const GET = async (_: Request) => {
+export const GET = async () => {
   try {
     const environment = process.env.EXPO_PUBLIC_ENV || "development";
     return Response.json({

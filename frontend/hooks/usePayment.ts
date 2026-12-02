@@ -22,14 +22,13 @@ export const usePayment = (loadActiveInvoice = false) => {
   const { back } = useRouter();
   const [activeInvoice] = useAtom(activeInvoiceAtom);
 
-  const resetForm = () => {
+  const resetForm = useCallback(() => {
     setItem(null);
     setAmount(null);
     setMemo(null);
     setIsHalfPrice(false);
-  };
+  }, []);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: dependencies are intentionally limited
   const addPayment = useCallback(
     async (payment: Pick<Payment, "item" | "amount" | "memo">): Promise<boolean> => {
       if (!payment.item || !payment.amount) {
@@ -53,7 +52,7 @@ export const usePayment = (loadActiveInvoice = false) => {
         return false;
       }
     },
-    [back, coupleId],
+    [back, coupleId, resetForm],
   );
 
   const fetchPaymentsAllByMonthlyInvoiceId = useCallback(
@@ -79,13 +78,13 @@ export const usePayment = (loadActiveInvoice = false) => {
   useEffect(() => {
     if (!loadActiveInvoice || !activeInvoice) return;
     if (isInitialLoad.current) setIsLoading(true);
+    // oxlint-disable-next-line react/set-state-in-effect -- Refresh indicators track this API request.
     void fetchPaymentsAllByMonthlyInvoiceId(activeInvoice.id).finally(() => {
       isInitialLoad.current = false;
       setIsLoading(false);
     });
   }, [activeInvoice, fetchPaymentsAllByMonthlyInvoiceId, loadActiveInvoice]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: dependencies are intentionally limited
   const updatePayment = useCallback(
     async (id: Payment["id"], payment: Pick<Payment, "item" | "amount" | "memo">): Promise<boolean> => {
       if (!coupleId) return false;
@@ -101,7 +100,7 @@ export const usePayment = (loadActiveInvoice = false) => {
         return false;
       }
     },
-    [back, coupleId],
+    [back, coupleId, resetForm],
   );
 
   const deletePayment = useCallback(
