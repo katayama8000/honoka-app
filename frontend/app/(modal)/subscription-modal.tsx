@@ -217,7 +217,7 @@ const SubscriptionFormScreen: FC = () => {
               modal
               mode="date"
               open={datePickerOpen}
-              date={formData.nextBillingDate ? dayjs(formData.nextBillingDate).toDate() : new Date()}
+              date={dayjs(formData.nextBillingDate || initialBillingDate).toDate()}
               onConfirm={(date) => {
                 setDatePickerOpen(false);
                 updateForm({ nextBillingDate: dayjs(date).format("YYYY-MM-DD") });
