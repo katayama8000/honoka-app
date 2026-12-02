@@ -1,17 +1,20 @@
-use std::{error::Error, time::Duration};
+use std::error::Error;
 
-use reqwest::{
-    Client, RequestBuilder, StatusCode, Url,
-    header::{HeaderMap, HeaderValue},
-};
+use axum::http::{HeaderValue, StatusCode};
 use serde::{Deserialize, de::DeserializeOwned};
+use url::Url;
 use uuid::Uuid;
 
 use crate::ApiError;
 
+const UPSTREAM_TIMEOUT_MS: u32 = 10_000;
+
 #[derive(Clone)]
 pub(crate) struct Supabase {
-    client: Client,
+    #[cfg(not(target_arch = "wasm32"))]
+    client: reqwest::Client,
+    #[cfg(target_arch = "wasm32")]
+    api_key: HeaderValue,
     auth_url: Url,
     couples_url: Url,
 }
@@ -23,24 +26,19 @@ impl Supabase {
         }
         let mut api_key = HeaderValue::from_str(key)?;
         api_key.set_sensitive(true);
-        let mut headers = HeaderMap::new();
-        headers.insert("apikey", api_key);
 
         Ok(Self {
-            client: Client::builder()
-                .default_headers(headers)
-                .redirect(reqwest::redirect::Policy::none())
-                .timeout(Duration::from_secs(10))
-                .build()?,
+            #[cfg(not(target_arch = "wasm32"))]
+            client: native_client(api_key)?,
+            #[cfg(target_arch = "wasm32")]
+            api_key,
             auth_url: url.join("/auth/v1/user")?,
             couples_url: url.join(&format!("/rest/v1/{couples_table}"))?,
         })
     }
 
     pub(crate) async fn authenticated_user(&self, token: &str) -> Result<Uuid, ApiError> {
-        let user: AuthUser = self
-            .get_json(self.client.get(self.auth_url.clone()), token, "auth")
-            .await?;
+        let user: AuthUser = self.get_json(self.auth_url.clone(), token, "auth").await?;
         Ok(user.id)
     }
 
@@ -51,11 +49,11 @@ impl Supabase {
     ) -> Result<Option<i64>, ApiError> {
         let user_id = user_id.to_string();
         let filter = format!("(user1_id.eq.{user_id},user2_id.eq.{user_id})");
-        let request = self
-            .client
-            .get(self.couples_url.clone())
-            .query(&[("select", "id,user1_id,user2_id"), ("or", filter.as_str())]);
-        let couples: Vec<Couple> = self.get_json(request, token, "household lookup").await?;
+        let mut url = self.couples_url.clone();
+        url.query_pairs_mut()
+            .append_pair("select", "id,user1_id,user2_id")
+            .append_pair("or", &filter);
+        let couples: Vec<Couple> = self.get_json(url, token, "household lookup").await?;
         Ok(
             unique_couple_id(couples.iter().filter(|couple| couple.user1_id == user_id)).or_else(
                 || unique_couple_id(couples.iter().filter(|couple| couple.user2_id == user_id)),
@@ -63,27 +61,27 @@ impl Supabase {
         )
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     async fn get_json<T: DeserializeOwned>(
         &self,
-        request: RequestBuilder,
+        url: Url,
         token: &str,
         operation: &str,
     ) -> Result<T, ApiError> {
-        let response = request.bearer_auth(token).send().await.map_err(|error| {
-            eprintln!(
-                "Supabase {operation} request failed: {}",
-                error.without_url()
-            );
-            ApiError::Upstream
-        })?;
-        match response.status() {
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => return Err(ApiError::Unauthorized),
-            status if !status.is_success() => {
-                eprintln!("Supabase {operation} returned {status}");
-                return Err(ApiError::Upstream);
-            }
-            _ => {}
-        }
+        let response = self
+            .client
+            .get(url)
+            .bearer_auth(token)
+            .send()
+            .await
+            .map_err(|error| {
+                eprintln!(
+                    "Supabase {operation} request failed: {}",
+                    error.without_url()
+                );
+                ApiError::Upstream
+            })?;
+        check_status(response.status(), operation)?;
 
         response.json().await.map_err(|error| {
             eprintln!(
@@ -92,6 +90,81 @@ impl Supabase {
             );
             ApiError::Upstream
         })
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    async fn get_json<T: DeserializeOwned>(
+        &self,
+        url: Url,
+        token: &str,
+        operation: &str,
+    ) -> Result<T, ApiError> {
+        use worker::{
+            AbortSignal, Fetch, Headers, Request, RequestInit, RequestRedirect, send::SendFuture,
+        };
+
+        // Worker's Fetch futures stay on the isolate thread, while Axum requires Send handlers.
+        SendFuture::new(async {
+            let failed = |_| {
+                worker::console_error!("Supabase {operation} request failed");
+                ApiError::Upstream
+            };
+            let headers = Headers::new();
+            headers
+                .set(
+                    "apikey",
+                    self.api_key.to_str().map_err(|_| ApiError::Upstream)?,
+                )
+                .map_err(failed)?;
+            headers
+                .set("Authorization", &format!("Bearer {token}"))
+                .map_err(failed)?;
+            let mut init = RequestInit::new();
+            init.with_headers(headers)
+                .with_redirect(RequestRedirect::Manual);
+            let request = Request::new_with_init(url.as_str(), &init).map_err(failed)?;
+            let timeout =
+                AbortSignal::from(web_sys::AbortSignal::timeout_with_u32(UPSTREAM_TIMEOUT_MS));
+            let mut response = Fetch::Request(request)
+                .send_with_signal(&timeout)
+                .await
+                .map_err(failed)?;
+            let status =
+                StatusCode::from_u16(response.status_code()).map_err(|_| ApiError::Upstream)?;
+            check_status(status, operation)?;
+            response.json().await.map_err(|_| {
+                worker::console_error!("Supabase {operation} response could not be read");
+                ApiError::Upstream
+            })
+        })
+        .await
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn native_client(api_key: HeaderValue) -> Result<reqwest::Client, reqwest::Error> {
+    let mut headers = reqwest::header::HeaderMap::new();
+    headers.insert("apikey", api_key);
+    reqwest::Client::builder()
+        .default_headers(headers)
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_millis(u64::from(
+            UPSTREAM_TIMEOUT_MS,
+        )))
+        .build()
+}
+
+fn check_status(status: StatusCode, operation: &str) -> Result<(), ApiError> {
+    match status {
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(ApiError::Unauthorized),
+        status if status.is_success() => Ok(()),
+        status => {
+            #[cfg(not(target_arch = "wasm32"))]
+            eprintln!("Supabase {operation} returned {status}");
+            #[cfg(target_arch = "wasm32")]
+            worker::console_error!("Supabase {operation} returned {status}");
+            Err(ApiError::Upstream)
+        }
     }
 }
 

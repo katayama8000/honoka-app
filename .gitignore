@@ -42,3 +42,6 @@ supabase/.temp/
 .pnp.*
 
 /backend/target/
+/backend/build/
+/backend/.wrangler/
+/backend/.dev.vars*

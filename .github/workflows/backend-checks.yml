@@ -16,8 +16,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Set up Rust
-        run: rustup toolchain install stable --profile minimal --component rustfmt
+        run: rustup toolchain install stable --profile minimal --component rustfmt --target wasm32-unknown-unknown
       - name: Check formatting
         run: cargo +stable fmt --check
       - name: Run tests
         run: cargo +stable test --locked
+      - name: Check the Cloudflare Worker target
+        run: cargo +stable check --locked --lib --target wasm32-unknown-unknown
