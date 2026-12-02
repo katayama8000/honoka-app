@@ -395,6 +395,85 @@ async fn invoice_balance_excludes_deleted_payments_and_checks_household_and_invo
 }
 
 #[tokio::test]
+async fn subscription_totals_round_each_yearly_payment_and_partner_cannot_edit() {
+    let row = |id, owner, cycle, amount| {
+        serde_json::json!({
+            "id": id, "couple_id": 27, "user_id": owner, "service_name": "Example",
+            "billing_cycle": cycle, "monthly_amount": amount, "next_billing_date": "2027-01-01",
+            "created_at": "2026-12-01T00:00:00", "is_active": true
+        })
+    };
+    let rows = vec![
+        row(1, USER, "yearly", 6),
+        row(2, USER, "yearly", 6),
+        row(3, OTHER, "yearly", -6),
+        row(4, OTHER, "monthly", 50),
+    ];
+    let routes = axum::Router::new().route(
+        "/rest/v1/couple_subscriptions",
+        get(move |RawQuery(query): RawQuery| async move {
+            let query = query.unwrap();
+            assert!(query.contains("couple_id=eq.27"));
+            assert!(query.contains("is_active=eq.true"));
+            Json(rows)
+        })
+        .patch(
+            |RawQuery(query): RawQuery, Json(body): Json<serde_json::Value>| async move {
+                let query = query.unwrap();
+                assert!(query.contains("couple_id=eq.27"));
+                assert!(query.contains("is_active=eq.true"));
+                assert!(query.contains(&format!("user_id=eq.{USER}")));
+                assert!(!body.as_object().unwrap().contains_key("user_id"));
+                if query.contains("id=eq.1&") {
+                    r#"[{"id":1}]"#
+                } else {
+                    "[]"
+                }
+            },
+        ),
+    );
+    let base = mock_api_with_routes("couples", test_household(), routes).await;
+    let client = reqwest::Client::new();
+    let list: serde_json::Value = client
+        .get(base.join("v1/household/27/subscriptions").unwrap())
+        .bearer_auth("verified-session")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(list["subscriptions"].as_array().unwrap().len(), 4);
+    assert_eq!(list["myAmount"], 2);
+    assert_eq!(list["partnerAmount"], 50);
+    assert_eq!(list["total"], 52);
+
+    for (id, expected) in [(1, StatusCode::NO_CONTENT), (3, StatusCode::NOT_FOUND)] {
+        let url = base
+            .join(&format!("v1/household/27/subscriptions/{id}"))
+            .unwrap();
+        let edit = client
+            .patch(url.clone())
+            .bearer_auth("verified-session")
+            .json(&serde_json::json!({
+                "service_name": "Updated", "billing_cycle": "monthly",
+                "monthly_amount": 100, "next_billing_date": "2027-01-01"
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(edit.status(), expected);
+        let deletion = client
+            .delete(url)
+            .bearer_auth("verified-session")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(deletion.status(), expected);
+    }
+}
+
+#[tokio::test]
 async fn close_month_passes_the_expected_invoice_and_environment_to_the_transaction() {
     let routes = axum::Router::new().route(
         "/rest/v1/rpc/honoka_close_month",

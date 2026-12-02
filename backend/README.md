@@ -45,6 +45,9 @@ The default listener is `127.0.0.1:3000`. Set `HONOKA_BIND_ADDR` to change it.
 - `POST /v1/household/{couple_id}/invoices/{invoice_id}/close` closes the specified
   active invoice and creates its successor in a single transaction. Retrying that
   invoice ID does not insert the successor or its recurring payments again.
+- `GET /v1/household/{couple_id}/subscriptions` lists active subscriptions with
+  monthly totals for the caller and partner. Household members can add a
+  subscription, and only the owner can patch or soft-delete it.
 
 Apply [the invoice transaction migration](../db/sql/household_invoice_transactions.sql)
 to the Supabase project before deploying these routes. It adds authenticated RPCs to
