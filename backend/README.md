@@ -119,3 +119,23 @@ Push notifications use Expo Push Service. If the Expo project enforces enhanced
 push security, set `EXPO_PUSH_ACCESS_TOKEN` on the API server or as a Wrangler
 secret. Configure `EXPO_PUBLIC_HONOKA_API_URL` for the matching API environment
 before releasing an app build that uses these notification routes.
+
+## Deploy production from GitHub Actions
+
+**Deploy Rust API production** is dispatched manually from `main`. It runs the
+Rust tests, deploys `honoka-api` with `HONOKA_ENV=production`, and checks
+`https://honoka-api.tattu-0310.workers.dev/health` for an `ok` response.
+Production deploys are serialized and preserve the Worker's existing bindings.
+
+1. In GitHub repository settings, use the `production` environment with
+   deployments restricted to the `main` branch.
+2. In Cloudflare, create an account API token with **Editor** access scoped to
+   the existing `honoka-api` Worker. Save it as the
+   `CLOUDFLARE_PRODUCTION_API_TOKEN` secret in the GitHub `production` environment.
+   The workflow uses the repository's `CLOUDFLARE_ACCOUNT_ID` Actions variable.
+3. After applying any required Supabase migrations and verifying preview,
+   open **Actions → Deploy Rust API production → Run workflow** and select
+   `main`.
+
+The workflow depends on the Supabase bindings already configured on the production
+Worker. Deploy the API before publishing an Expo app build that needs new routes.
