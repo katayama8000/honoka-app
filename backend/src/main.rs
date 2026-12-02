@@ -16,6 +16,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         &env::var("SUPABASE_URL")?,
         &env::var("SUPABASE_PUBLISHABLE_KEY")?,
         web_origin.as_deref(),
+        env::var("EXPO_PUSH_ACCESS_TOKEN").ok(),
     )?;
     let listener = tokio::net::TcpListener::bind(address).await?;
     eprintln!("Listening on {}", listener.local_addr()?);

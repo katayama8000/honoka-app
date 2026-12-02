@@ -57,15 +57,15 @@ export const useSubscription = () => {
       monthly_amount: number;
       billing_cycle: Subscription["billing_cycle"];
       next_billing_date: string;
-    }): Promise<void> => {
+    }): Promise<boolean> => {
       if (!coupleId) {
-        ToastAndroid.show("カップルIDが見つかりません", ToastAndroid.SHORT);
-        return;
+        ToastAndroid?.show("カップルIDが見つかりません", ToastAndroid.SHORT);
+        return false;
       }
 
       if (!user?.id) {
-        ToastAndroid.show("ユーザー情報が見つかりません", ToastAndroid.SHORT);
-        return;
+        ToastAndroid?.show("ユーザー情報が見つかりません", ToastAndroid.SHORT);
+        return false;
       }
 
       try {
@@ -86,15 +86,17 @@ export const useSubscription = () => {
 
         if (error) {
           console.error("Error adding subscription:", error);
-          ToastAndroid.show("サブスクリプションの追加に失敗しました", ToastAndroid.SHORT);
-          return;
+          ToastAndroid?.show("サブスクリプションの追加に失敗しました", ToastAndroid.SHORT);
+          return false;
         }
 
         setSubscriptions((prev) => [data, ...prev]);
-        ToastAndroid.show("サブスクリプションを追加しました", ToastAndroid.SHORT);
+        ToastAndroid?.show("サブスクリプションを追加しました", ToastAndroid.SHORT);
+        return true;
       } catch (error) {
         console.error("Error adding subscription:", error);
-        ToastAndroid.show("サブスクリプションの追加に失敗しました", ToastAndroid.SHORT);
+        ToastAndroid?.show("サブスクリプションの追加に失敗しました", ToastAndroid.SHORT);
+        return false;
       } finally {
         setIsLoading(false);
       }
@@ -107,7 +109,7 @@ export const useSubscription = () => {
     async (
       id: number,
       updates: Partial<Pick<Subscription, "service_name" | "monthly_amount" | "billing_cycle" | "next_billing_date">>,
-    ): Promise<void> => {
+    ): Promise<boolean> => {
       try {
         setIsLoading(true);
         const { data, error } = await supabase
@@ -119,15 +121,17 @@ export const useSubscription = () => {
 
         if (error) {
           console.error("Error updating subscription:", error);
-          ToastAndroid.show("サブスクリプションの更新に失敗しました", ToastAndroid.SHORT);
-          return;
+          ToastAndroid?.show("サブスクリプションの更新に失敗しました", ToastAndroid.SHORT);
+          return false;
         }
 
         setSubscriptions((prev) => prev.map((sub) => (sub.id === id ? data : sub)));
-        ToastAndroid.show("サブスクリプションを更新しました", ToastAndroid.SHORT);
+        ToastAndroid?.show("サブスクリプションを更新しました", ToastAndroid.SHORT);
+        return true;
       } catch (error) {
         console.error("Error updating subscription:", error);
-        ToastAndroid.show("サブスクリプションの更新に失敗しました", ToastAndroid.SHORT);
+        ToastAndroid?.show("サブスクリプションの更新に失敗しました", ToastAndroid.SHORT);
+        return false;
       } finally {
         setIsLoading(false);
       }
@@ -137,22 +141,28 @@ export const useSubscription = () => {
 
   // サブスクリプションを削除（論理削除）
   const deleteSubscription = useCallback(
-    async (id: number): Promise<void> => {
+    async (id: number): Promise<boolean> => {
       try {
         setIsLoading(true);
-        const { error } = await supabase.from(couple_subscriptions_table).update({ is_active: false }).eq("id", id);
+        const { count, error } = await supabase
+          .from(couple_subscriptions_table)
+          .update({ is_active: false }, { count: "exact" })
+          .eq("id", id)
+          .eq("is_active", true);
 
-        if (error) {
+        if (error || count !== 1) {
           console.error("Error deleting subscription:", error);
-          ToastAndroid.show("サブスクリプションの削除に失敗しました", ToastAndroid.SHORT);
-          return;
+          ToastAndroid?.show("サブスクリプションの削除に失敗しました", ToastAndroid.SHORT);
+          return false;
         }
 
         setSubscriptions((prev) => prev.filter((sub) => sub.id !== id));
-        ToastAndroid.show("サブスクリプションを削除しました", ToastAndroid.SHORT);
+        ToastAndroid?.show("サブスクリプションを削除しました", ToastAndroid.SHORT);
+        return true;
       } catch (error) {
         console.error("Error deleting subscription:", error);
-        ToastAndroid.show("サブスクリプションの削除に失敗しました", ToastAndroid.SHORT);
+        ToastAndroid?.show("サブスクリプションの削除に失敗しました", ToastAndroid.SHORT);
+        return false;
       } finally {
         setIsLoading(false);
       }

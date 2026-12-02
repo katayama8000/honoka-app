@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { couples_table, users_table } from "@/constants/Table";
-import { fetchHouseholdPartner, fetchOwnProfile, honokaApiUrl } from "@/lib/honokaApi";
+import { fetchHouseholdPartner, fetchOwnProfile, honokaApiUrl, sendApiJson } from "@/lib/honokaApi";
 import { supabase } from "@/lib/supabase";
 import type { Couple, User as TUser } from "@/types/Row";
 
@@ -28,6 +28,14 @@ export const useUser = () => {
   };
 
   const updateExpoPushToken = async (user_id: TUser["user_id"], expoPushToken: string) => {
+    if (honokaApiUrl) {
+      try {
+        await sendApiJson(honokaApiUrl, "/v1/me/push-token", "PUT", { expo_push_token: expoPushToken });
+      } catch (error) {
+        console.error("Error registering the Expo push token:", error);
+      }
+      return;
+    }
     const { error } = await supabase
       .from(users_table)
       .update({ expo_push_token: expoPushToken })

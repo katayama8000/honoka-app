@@ -3,14 +3,18 @@ import type { User } from "@/types/Row";
 
 export const honokaApiUrl = process.env.EXPO_PUBLIC_HONOKA_API_URL?.trim().replace(/\/+$/, "");
 
-const fetchApi = async (apiUrl: string, path: string): Promise<unknown> => {
+const requestApi = async (apiUrl: string, path: string, init?: RequestInit) => {
   const { data, error } = await supabase.auth.getSession();
   if (error) throw error;
   if (!data.session) throw new Error("Sign in before calling the Honoka API.");
 
-  const response = await fetch(`${apiUrl}${path}`, {
-    headers: { Authorization: `Bearer ${data.session.access_token}` },
-  });
+  const headers = new Headers(init?.headers);
+  headers.set("Authorization", `Bearer ${data.session.access_token}`);
+  return fetch(`${apiUrl}${path}`, { ...init, headers });
+};
+
+const fetchApi = async (apiUrl: string, path: string): Promise<unknown> => {
+  const response = await requestApi(apiUrl, path);
   if (response.status === 404) return undefined;
   if (!response.ok) throw new Error(`Honoka API request failed (HTTP ${response.status}).`);
   return response.json();
@@ -42,3 +46,12 @@ export const fetchOwnProfile = (apiUrl: string) => fetchProfile(apiUrl, "/v1/me"
 
 export const fetchHouseholdPartner = (apiUrl: string, coupleId: number) =>
   fetchProfile(apiUrl, `/v1/household/${coupleId}/partner`);
+
+export const sendApiJson = async (apiUrl: string, path: string, method: "POST" | "PUT", body: object) => {
+  const response = await requestApi(apiUrl, path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`Honoka API request failed (HTTP ${response.status}).`);
+};

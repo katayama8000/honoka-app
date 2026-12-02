@@ -33,5 +33,8 @@ fn worker_app(env: &Env) -> Result<Router, Box<dyn std::error::Error>> {
         &supabase_url,
         &publishable_key,
         web_origin.as_deref(),
+        env.secret("EXPO_PUSH_ACCESS_TOKEN")
+            .ok()
+            .map(|token| token.to_string()),
     )
 }

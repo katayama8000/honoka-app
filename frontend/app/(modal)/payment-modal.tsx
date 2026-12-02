@@ -14,7 +14,6 @@ import {
 } from "react-native";
 import { Colors } from "@/constants/Colors";
 import { useSpeechPaymentInput } from "@/hooks/useSpeechPaymentInput";
-import { useUser } from "@/hooks/useUser";
 import { coupleIdAtom } from "@/state/couple.state";
 import { userAtom } from "@/state/user.state";
 import { defaultFontSize, defaultFontWeight, defaultShadowColor } from "@/style/defaultStyle";
@@ -37,7 +36,6 @@ const PaymentModalScreen = () => {
     isHalfPrice,
     setIsHalfPrice,
   } = usePayment();
-  const { fetchPartner } = useUser();
   const { kind, id } = useLocalSearchParams();
   const { setOptions } = useNavigation();
   const [activeInvoice] = useAtom(activeInvoiceAtom);
@@ -77,20 +75,13 @@ const PaymentModalScreen = () => {
     if (calculatedAmount === null) return;
 
     try {
-      const partner = await fetchPartner(couple_id, user.user_id);
-      if (partner === undefined) return;
+      const saved =
+        isEditMode && id
+          ? await updatePayment(Number(id), { item, amount: calculatedAmount, memo: calculatedMemo })
+          : await addPayment({ item, amount: calculatedAmount, memo: calculatedMemo });
 
-      isEditMode && id
-        ? await updatePayment(Number(id), { item, amount: calculatedAmount, memo: calculatedMemo })
-        : await addPayment({ item, amount: calculatedAmount, memo: calculatedMemo });
-
-      await pushNotificationClient.sendPaymentNotification(
-        partner.expo_push_token,
-        user.name,
-        item,
-        calculatedAmount,
-        isEditMode,
-      );
+      if (!saved) return;
+      await pushNotificationClient.sendPaymentNotification(couple_id, item, calculatedAmount, isEditMode);
 
       if (activeInvoice) {
         await fetchPaymentsAllByMonthlyInvoiceId(activeInvoice.id);

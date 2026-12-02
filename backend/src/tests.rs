@@ -1,10 +1,11 @@
 use axum::{
+    Json,
     extract::RawQuery,
     http::{HeaderMap, StatusCode, header},
     routing::get,
 };
 
-use super::{Supabase, app, parse_web_origin};
+use super::{PushSender, Supabase, app, parse_web_origin};
 
 const USER: &str = "1e92bc77-49bb-48ae-8de4-065899a16a6c";
 const OTHER: &str = "acf7fb56-2f64-4c6c-925d-5a3c7fe7cdbc";
@@ -62,6 +63,14 @@ async fn mock_api(table: &'static str, couples: String) -> reqwest::Url {
                         OTHER
                     };
                     format!(r#"[{{"id":1,"user_id":"{user_id}","created_at":"2026-12-01T00:00:00","name":"Example","expo_push_token":"test-token","unrelated_field":"private"}}]"#)
+                }).patch(|headers: HeaderMap, RawQuery(query): RawQuery, Json(body): Json<serde_json::Value>| async move {
+                    assert_eq!(headers[header::AUTHORIZATION], "Bearer verified-session");
+                    assert_eq!(headers["prefer"], "return=representation");
+                    let query = query.unwrap();
+                    assert!(query.contains(&format!("user_id=eq.{USER}")));
+                    assert!(!query.contains(OTHER));
+                    assert_eq!(body, serde_json::json!({"expo_push_token": "ExpoPushToken[test-token]"}));
+                    format!(r#"[{{"user_id":"{USER}"}}]"#)
                 }),
             ),
     )
@@ -70,6 +79,7 @@ async fn mock_api(table: &'static str, couples: String) -> reqwest::Url {
     serve(app(
         Supabase::new(upstream, "test-public-key", table, users_table).unwrap(),
         None,
+        PushSender::new(None),
     ))
     .await
 }
@@ -84,7 +94,12 @@ async fn protected_routes_allow_only_the_configured_web_origin() {
         "dev_users",
     )
     .unwrap();
-    let base = serve(app(supabase, Some(parse_web_origin(web_origin).unwrap()))).await;
+    let base = serve(app(
+        supabase,
+        Some(parse_web_origin(web_origin).unwrap()),
+        PushSender::new(None),
+    ))
+    .await;
     let client = reqwest::Client::new();
 
     for path in ["v1/household", "v1/me", "v1/household/27/partner"] {
@@ -106,11 +121,11 @@ async fn protected_routes_allow_only_the_configured_web_origin() {
         );
         assert_eq!(
             allowed.headers()[header::ACCESS_CONTROL_ALLOW_METHODS],
-            "GET"
+            "GET,PUT,POST"
         );
         assert_eq!(
             allowed.headers()[header::ACCESS_CONTROL_ALLOW_HEADERS],
-            "authorization"
+            "authorization,content-type"
         );
 
         let denied = preflight("https://other.example").await.unwrap();
@@ -250,4 +265,67 @@ async fn partner_lookup_requires_membership_in_the_requested_household() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn push_token_registration_uses_the_verified_user() {
+    let base = mock_api("dev_couples", "[]".to_owned()).await;
+    let client = reqwest::Client::new();
+    let url = base
+        .join(&format!("v1/me/push-token?user_id={OTHER}"))
+        .unwrap();
+    let register = |token: &str, session: &str| {
+        client
+            .put(url.clone())
+            .bearer_auth(session)
+            .json(&serde_json::json!({"expo_push_token": token}))
+            .send()
+    };
+    assert_eq!(
+        register("ExpoPushToken[test-token]", "invalid-session")
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        register("invalid-token", "verified-session")
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        register("ExpoPushToken[test-token]", "verified-session")
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+}
+
+#[tokio::test]
+async fn a_notification_requires_membership_in_the_requested_household() {
+    let rows = format!(r#"[{{"id":27,"user1_id":"{USER}","user2_id":"{OTHER}"}}]"#);
+    let base = mock_api("dev_couples", rows).await;
+    let client = reqwest::Client::new();
+    let send = |id: i64, session: &str| {
+        client.post(base.join(&format!("v1/household/{id}/notifications")).unwrap())
+            .bearer_auth(session)
+            .json(&serde_json::json!({"kind": "payment", "item": "Example", "amount": 100, "edited": false}))
+            .send()
+    };
+    assert_eq!(
+        send(27, "invalid-session").await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        send(99, "verified-session").await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+    // The fixture partner has no valid Expo token, so there is no outbound notification.
+    assert_eq!(
+        send(27, "verified-session").await.unwrap().status(),
+        StatusCode::NO_CONTENT
+    );
 }
