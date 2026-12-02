@@ -61,7 +61,7 @@ const SignInScreen = () => {
       if (Platform.OS !== "web") {
         const token = await registerForPushNotificationsAsync();
         if (token) {
-          await updateExpoPushToken(user.user_id, token);
+          await updateExpoPushToken(token);
         }
       }
 

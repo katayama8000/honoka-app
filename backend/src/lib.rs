@@ -1,3 +1,4 @@
+mod household_data;
 mod push;
 mod supabase;
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -71,6 +72,7 @@ fn parse_web_origin(value: &str) -> Result<HeaderValue, Box<dyn Error>> {
 
 fn app(supabase: Supabase, web_origin: Option<HeaderValue>, push: PushSender) -> Router {
     let protected = Router::new()
+        .merge(household_data::routes())
         .route("/v1/me", get(get_profile))
         .route("/v1/household", get(get_household))
         .route("/v1/household/{couple_id}/partner", get(get_partner))
@@ -87,7 +89,13 @@ fn app(supabase: Supabase, web_origin: Option<HeaderValue>, push: PushSender) ->
         Some(origin) => protected.layer(
             CorsLayer::new()
                 .allow_origin(AllowOrigin::list([origin]))
-                .allow_methods([Method::GET, Method::PUT, Method::POST])
+                .allow_methods([
+                    Method::GET,
+                    Method::PUT,
+                    Method::POST,
+                    Method::PATCH,
+                    Method::DELETE,
+                ])
                 .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]),
         ),
         None => protected,
@@ -226,6 +234,9 @@ enum ApiError {
     HouseholdNotFound,
     ProfileNotFound,
     InvalidPushRequest,
+    InvalidData,
+    ResourceNotFound,
+    Conflict,
     PushUnavailable,
     Upstream,
 }
@@ -236,6 +247,9 @@ impl IntoResponse for ApiError {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "authentication_required"),
             Self::HouseholdNotFound => (StatusCode::NOT_FOUND, "household_not_found"),
             Self::ProfileNotFound => (StatusCode::NOT_FOUND, "profile_not_found"),
+            Self::InvalidData => (StatusCode::BAD_REQUEST, "invalid_household_data"),
+            Self::ResourceNotFound => (StatusCode::NOT_FOUND, "resource_not_found"),
+            Self::Conflict => (StatusCode::CONFLICT, "household_state_changed"),
             Self::InvalidPushRequest => (StatusCode::BAD_REQUEST, "invalid_push_request"),
             Self::PushUnavailable => (StatusCode::BAD_GATEWAY, "expo_push_unavailable"),
             Self::Upstream => (StatusCode::BAD_GATEWAY, "supabase_unavailable"),

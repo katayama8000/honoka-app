@@ -19,13 +19,21 @@ async fn serve(router: axum::Router) -> reqwest::Url {
 }
 
 async fn mock_api(table: &'static str, couples: String) -> reqwest::Url {
+    mock_api_with_routes(table, couples, axum::Router::new()).await
+}
+
+async fn mock_api_with_routes(
+    table: &'static str,
+    couples: String,
+    routes: axum::Router,
+) -> reqwest::Url {
     let users_table = if table == "dev_couples" {
         "dev_users"
     } else {
         "users"
     };
     let upstream = serve(
-        axum::Router::new()
+        routes
             .route(
                 "/auth/v1/user",
                 get(|headers: HeaderMap| async move {
@@ -121,7 +129,7 @@ async fn protected_routes_allow_only_the_configured_web_origin() {
         );
         assert_eq!(
             allowed.headers()[header::ACCESS_CONTROL_ALLOW_METHODS],
-            "GET,PUT,POST"
+            "GET,PUT,POST,PATCH,DELETE"
         );
         assert_eq!(
             allowed.headers()[header::ACCESS_CONTROL_ALLOW_HEADERS],
@@ -327,5 +335,91 @@ async fn a_notification_requires_membership_in_the_requested_household() {
     assert_eq!(
         send(27, "verified-session").await.unwrap().status(),
         StatusCode::NO_CONTENT
+    );
+}
+
+fn test_household() -> String {
+    format!(r#"[{{"id":27,"user1_id":"{USER}","user2_id":"{OTHER}"}}]"#)
+}
+
+#[tokio::test]
+async fn invoice_balance_excludes_deleted_payments_and_checks_household_and_invoice() {
+    let routes = axum::Router::new()
+        .route(
+            "/rest/v1/dev_monthly_invoices",
+            get(|RawQuery(query): RawQuery| async move {
+                let query = query.unwrap();
+                assert!(query.contains("couple_id=eq.27"));
+                if query.contains("id=eq.42") {
+                    r#"[{"id":42}]"#
+                } else {
+                    "[]"
+                }
+            }),
+        )
+        .route(
+            "/rest/v1/dev_payments",
+            get(|RawQuery(query): RawQuery| async move {
+                let query = query.unwrap();
+                assert!(query.contains("monthly_invoice_id=eq.42"));
+                assert!(query.contains("deleted_at=is.null"));
+                format!(
+                    r#"[{{"monthly_invoice_id":42,"owner_id":"{USER}","amount":300}},{{"monthly_invoice_id":42,"owner_id":"{OTHER}","amount":200}}]"#
+                )
+            }),
+        );
+    let base = mock_api_with_routes("dev_couples", test_household(), routes).await;
+    let client = reqwest::Client::new();
+    let get = |household, invoice| {
+        client
+            .get(
+                base.join(&format!(
+                    "v1/household/{household}/invoices/{invoice}/balance"
+                ))
+                .unwrap(),
+            )
+            .bearer_auth("verified-session")
+            .send()
+    };
+    assert_eq!(get(28, 42).await.unwrap().status(), StatusCode::NOT_FOUND);
+    assert_eq!(get(27, 43).await.unwrap().status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        get(27, 42)
+            .await
+            .unwrap()
+            .json::<serde_json::Value>()
+            .await
+            .unwrap(),
+        serde_json::json!({"balance": 100})
+    );
+}
+
+#[tokio::test]
+async fn close_month_passes_the_expected_invoice_and_environment_to_the_transaction() {
+    let routes = axum::Router::new().route(
+        "/rest/v1/rpc/honoka_close_month",
+        axum::routing::post(
+            |headers: HeaderMap, Json(body): Json<serde_json::Value>| async move {
+                assert_eq!(headers[header::AUTHORIZATION], "Bearer verified-session");
+                assert_eq!(
+                    body,
+                    serde_json::json!({"p_preview": true, "p_household": 27, "p_invoice": 42})
+                );
+                Json(serde_json::json!({"id": 43, "active": true}))
+            },
+        ),
+    );
+    let base = mock_api_with_routes("dev_couples", test_household(), routes).await;
+    let client = reqwest::Client::new();
+    let response = client
+        .post(base.join("v1/household/27/invoices/42/close").unwrap())
+        .bearer_auth("verified-session")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.json::<serde_json::Value>().await.unwrap()["id"],
+        43
     );
 }
