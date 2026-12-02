@@ -1,9 +1,20 @@
+import { useCallback } from "react";
 import { couples_table, users_table } from "@/constants/Table";
+import { fetchHouseholdPartner, fetchOwnProfile, honokaApiUrl } from "@/lib/honokaApi";
 import { supabase } from "@/lib/supabase";
 import type { Couple, User as TUser } from "@/types/Row";
 
 export const useUser = () => {
   const fetchUser = async (user_id: TUser["user_id"]) => {
+    if (honokaApiUrl) {
+      try {
+        const profile = await fetchOwnProfile(honokaApiUrl);
+        return profile?.user_id === user_id ? profile : undefined;
+      } catch (error) {
+        console.error("Error loading the profile:", error);
+        return;
+      }
+    }
     const { data, error } = await supabase.from(users_table).select("*").eq("user_id", user_id).single();
     if (error) {
       console.error("error", error);
@@ -27,7 +38,15 @@ export const useUser = () => {
     }
   };
 
-  const fetchPartner = async (couple_id: Couple["id"], user_id: TUser["user_id"]) => {
+  const fetchPartner = useCallback(async (couple_id: Couple["id"], user_id: TUser["user_id"]) => {
+    if (honokaApiUrl) {
+      try {
+        return await fetchHouseholdPartner(honokaApiUrl, couple_id);
+      } catch (error) {
+        console.error("Error loading the partner profile:", error);
+        return;
+      }
+    }
     const { data, error } = await supabase.from(couples_table).select("*").eq("id", couple_id).single();
     if (error) {
       console.error("error", error);
@@ -56,7 +75,7 @@ export const useUser = () => {
     }
 
     return partner;
-  };
+  }, []);
 
   return { fetchUser, fetchPartner, updateExpoPushToken };
 };

@@ -1,19 +1,44 @@
 import { supabase } from "@/lib/supabase";
+import type { User } from "@/types/Row";
 
 export const honokaApiUrl = process.env.EXPO_PUBLIC_HONOKA_API_URL?.trim().replace(/\/+$/, "");
 
-export const fetchHouseholdId = async (apiUrl: string) => {
+const fetchApi = async (apiUrl: string, path: string): Promise<unknown> => {
   const { data, error } = await supabase.auth.getSession();
   if (error) throw error;
-  if (!data.session) throw new Error("Sign in before looking up your household.");
+  if (!data.session) throw new Error("Sign in before calling the Honoka API.");
 
-  const response = await fetch(`${apiUrl}/v1/household`, {
+  const response = await fetch(`${apiUrl}${path}`, {
     headers: { Authorization: `Bearer ${data.session.access_token}` },
   });
   if (response.status === 404) return undefined;
-  if (!response.ok) throw new Error(`Household lookup failed (HTTP ${response.status}).`);
-
-  const { couple_id } = (await response.json()) as { couple_id: number };
-  if (!Number.isSafeInteger(couple_id)) throw new Error("The API returned an invalid household ID.");
-  return couple_id;
+  if (!response.ok) throw new Error(`Honoka API request failed (HTTP ${response.status}).`);
+  return response.json();
 };
+
+export const fetchHouseholdId = async (apiUrl: string) => {
+  const household = (await fetchApi(apiUrl, "/v1/household")) as { couple_id?: number } | undefined;
+  if (household === undefined) return;
+  if (!Number.isSafeInteger(household?.couple_id)) throw new Error("The API returned an invalid household ID.");
+  return household.couple_id;
+};
+
+const fetchProfile = async (apiUrl: string, path: string): Promise<User | undefined> => {
+  const profile = (await fetchApi(apiUrl, path)) as User | undefined;
+  if (profile === undefined) return;
+  if (
+    !Number.isSafeInteger(profile?.id) ||
+    typeof profile.user_id !== "string" ||
+    typeof profile.name !== "string" ||
+    typeof profile.created_at !== "string" ||
+    typeof profile.expo_push_token !== "string"
+  ) {
+    throw new Error("The API returned an invalid profile.");
+  }
+  return profile;
+};
+
+export const fetchOwnProfile = (apiUrl: string) => fetchProfile(apiUrl, "/v1/me");
+
+export const fetchHouseholdPartner = (apiUrl: string, coupleId: number) =>
+  fetchProfile(apiUrl, `/v1/household/${coupleId}/partner`);

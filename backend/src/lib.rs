@@ -8,7 +8,7 @@ use std::error::Error;
 
 use axum::{
     Json, Router,
-    extract::State,
+    extract::{Path, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
@@ -17,6 +17,7 @@ use serde::Serialize;
 use supabase::Supabase;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use url::Url;
+use uuid::Uuid;
 
 pub fn configured_app(
     environment: &str,
@@ -24,9 +25,9 @@ pub fn configured_app(
     publishable_key: &str,
     web_origin: Option<&str>,
 ) -> Result<Router, Box<dyn Error>> {
-    let table = match environment {
-        "production" => "couples",
-        "development" | "preview" => "dev_couples",
+    let (couples_table, users_table) = match environment {
+        "production" => ("couples", "users"),
+        "development" | "preview" => ("dev_couples", "dev_users"),
         _ => return Err("HONOKA_ENV must be development, preview, or production".into()),
     };
     let url = Url::parse(supabase_url)?;
@@ -40,7 +41,7 @@ pub fn configured_app(
     {
         return Err("SUPABASE_URL must be the HTTPS origin of the Supabase project".into());
     }
-    let supabase = Supabase::new(url, publishable_key, table)?;
+    let supabase = Supabase::new(url, publishable_key, couples_table, users_table)?;
     Ok(app(supabase, web_origin.map(parse_web_origin).transpose()?))
 }
 
@@ -60,19 +61,21 @@ fn parse_web_origin(value: &str) -> Result<HeaderValue, Box<dyn Error>> {
 }
 
 fn app(supabase: Supabase, web_origin: Option<HeaderValue>) -> Router {
-    let household = get(get_household);
-    let household = match web_origin {
-        Some(origin) => household.layer(
+    let protected = Router::new()
+        .route("/v1/me", get(get_profile))
+        .route("/v1/household", get(get_household))
+        .route("/v1/household/{couple_id}/partner", get(get_partner));
+    let protected = match web_origin {
+        Some(origin) => protected.layer(
             CorsLayer::new()
                 .allow_origin(AllowOrigin::list([origin]))
                 .allow_methods([Method::GET])
                 .allow_headers([header::AUTHORIZATION]),
         ),
-        None => household,
+        None => protected,
     };
-    Router::new()
+    protected
         .route("/health", get(|| async { "ok" }))
-        .route("/v1/household", household)
         .with_state(supabase)
 }
 
@@ -80,6 +83,47 @@ async fn get_household(
     State(supabase): State<Supabase>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, ApiError> {
+    let (token, user_id) = authenticated_session(&supabase, &headers).await?;
+    let couple_id = supabase
+        .couple_id(token, user_id)
+        .await?
+        .ok_or(ApiError::HouseholdNotFound)?;
+    Ok(private_json(Household { couple_id }))
+}
+
+async fn get_profile(
+    State(supabase): State<Supabase>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse, ApiError> {
+    let (token, user_id) = authenticated_session(&supabase, &headers).await?;
+    let profile = supabase
+        .profile(token, user_id)
+        .await?
+        .ok_or(ApiError::ProfileNotFound)?;
+    Ok(private_json(profile))
+}
+
+async fn get_partner(
+    State(supabase): State<Supabase>,
+    Path(couple_id): Path<i64>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse, ApiError> {
+    let (token, user_id) = authenticated_session(&supabase, &headers).await?;
+    let partner_id = supabase
+        .partner_id(token, user_id, couple_id)
+        .await?
+        .ok_or(ApiError::HouseholdNotFound)?;
+    let partner = supabase
+        .profile(token, partner_id)
+        .await?
+        .ok_or(ApiError::ProfileNotFound)?;
+    Ok(private_json(partner))
+}
+
+async fn authenticated_session<'a>(
+    supabase: &Supabase,
+    headers: &'a HeaderMap,
+) -> Result<(&'a str, Uuid), ApiError> {
     let token = headers
         .get(header::AUTHORIZATION)
         .and_then(|header| header.to_str().ok())
@@ -92,16 +136,11 @@ async fn get_household(
         .map(|(_, token)| token)
         .ok_or(ApiError::Unauthorized)?;
 
-    let user_id = supabase.authenticated_user(token).await?;
-    let couple_id = supabase
-        .couple_id(token, user_id)
-        .await?
-        .ok_or(ApiError::HouseholdNotFound)?;
+    Ok((token, supabase.authenticated_user(token).await?))
+}
 
-    Ok((
-        [(header::CACHE_CONTROL, "no-store")],
-        Json(Household { couple_id }),
-    ))
+fn private_json(value: impl Serialize) -> impl IntoResponse {
+    ([(header::CACHE_CONTROL, "no-store")], Json(value))
 }
 
 #[derive(Serialize)]
@@ -117,6 +156,7 @@ struct ErrorBody {
 enum ApiError {
     Unauthorized,
     HouseholdNotFound,
+    ProfileNotFound,
     Upstream,
 }
 
@@ -125,6 +165,7 @@ impl IntoResponse for ApiError {
         let (status, error) = match self {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "authentication_required"),
             Self::HouseholdNotFound => (StatusCode::NOT_FOUND, "household_not_found"),
+            Self::ProfileNotFound => (StatusCode::NOT_FOUND, "profile_not_found"),
             Self::Upstream => (StatusCode::BAD_GATEWAY, "supabase_unavailable"),
         };
         let mut response = (
