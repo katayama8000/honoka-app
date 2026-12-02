@@ -1,0 +1,63 @@
+test "sign in and manage household data"
+  clock data
+  expect tree has "sign-in"
+  type "email" "demo@example.test"
+  type "password" "exact-demo"
+  tap "sign-in"
+  clock data
+  expect text "period" == "2026年12月"
+  expect text "payment-1" == "コーヒー"
+  type "payment-name" "牛乳"
+  type "payment-amount" "240"
+  tap "save-payment"
+  clock data
+  expect text "payment-2" == "牛乳"
+  tap "payment-2"
+  expect text "payment-amount" == "240"
+  type "payment-name" "豆乳"
+  tap "save-payment"
+  clock data
+  expect text "payment-2" == "豆乳"
+  tap "payment-2"
+  tap "delete-payment"
+  tap "confirm-delete-payment"
+  clock data
+  expect tree missing "payment-2"
+  tap "subscriptions-tab"
+  clock data
+  type "service" "音楽"
+  type "subscription-price" "900"
+  type "subscription-date" "2027-01-15"
+  tap "save-subscription"
+  clock data
+  expect text "subscription-1" == "音楽"
+  expect text "monthly-total" == "月額 ¥900（あなた ¥900・パートナー ¥0）"
+  tap "subscription-1"
+  type "subscription-price" "1000"
+  tap "save-subscription"
+  clock data
+  expect text "monthly-total" == "月額 ¥1000（あなた ¥1000・パートナー ¥0）"
+  tap "subscription-1"
+  tap "delete-subscription"
+  tap "confirm-delete-subscription"
+  clock data
+  expect tree missing "subscription-1"
+  tap "compare-tab"
+  type "price-a" "300"
+  type "quantity-a" "100"
+  type "price-b" "500"
+  type "quantity-b" "200"
+  clock data
+  expect text "price-result" == "商品Bの方がお得です。"
+  tap "invoices-tab"
+  clock data
+  tap "invoice-11"
+  clock data
+  tap "close-month"
+  tap "confirm-month"
+  clock data
+  expect text "invoice-12" == "2027年1月（今月）"
+  tap "sign-out"
+  clock data
+  expect tree has "sign-in"
+  expect tree missing "payment-1"

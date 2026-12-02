@@ -1,0 +1,25 @@
+{
+  "$schema": ".exact/checkout/scripts/app.schema.json",
+  "name": "Honoka",
+  "short_name": "Honoka",
+  "id": "com.katayama9000.honoka.exact",
+  "start_url": "/",
+  "display": "standalone",
+  "app": {
+    "id": "com.katayama9000.honoka.exact",
+    "name": "Honoka"
+  },
+  "host": {
+    "web": {}
+  },
+  "deploy": {
+    "store": {
+      "web": "0"
+    }
+  },
+  "env": [
+    "HONOKA_API_URL",
+    "HONOKA_SUPABASE_URL",
+    "HONOKA_SUPABASE_KEY"
+  ]
+}

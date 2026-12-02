@@ -1,0 +1,325 @@
+routes nav
+  payments "/"
+  invoices "/invoices"
+  subscriptions "/subscriptions"
+  compare "/compare"
+
+shape Payment
+  id: string
+  item: string
+  amount: number
+  memo: string
+  owned: bool
+
+shape Invoice
+  id: string
+  period: string
+  balance: number
+  active: bool
+
+shape Subscription
+  id: string
+  name: string
+  amount: number
+  cycle: string
+  date: string
+  owned: bool
+
+shape Household
+  signedIn: bool
+  name: string
+  issue: string
+  activeId: string
+  period: string
+  payments: Payment[]
+  invoices: Invoice[]
+  subscriptions: Subscription[]
+  myTotal: number
+  partnerTotal: number
+  canClose: bool
+
+shape Comparison
+  valid: bool
+  unitA: string
+  unitB: string
+  summary: string
+
+shape Outcome
+  message: string
+  clear: string
+
+component Honoka
+  resource household = loadHousehold() as shape Household else empty()
+  resource history = loadHistory(historyId) as shape Payment[] else empty()
+  resource comparison = compare(priceA, quantityA, priceB, quantityB) as shape Comparison else empty()
+  mutation result as shape Outcome refreshes household
+  state email = ""
+  state password = ""
+  state paymentId = ""
+  state item = ""
+  state amount = ""
+  state memo = ""
+  state splitPayment = false
+  state subscriptionId = ""
+  state service = ""
+  state price = ""
+  state cycle = "monthly"
+  state date = ""
+  state historyId = ""
+  state confirm = ""
+  state priceA = ""
+  state quantityA = ""
+  state priceB = ""
+  state quantityB = ""
+  derive page = top(nav).name
+  derive busy = pending(result)
+  derive savedForm = match result { case some(outcome) => outcome.clear, case none => "" }
+  task resetPayment when not busy and savedForm == "payment"
+    after(1, clearPayment)
+  task resetSubscription when not busy and savedForm == "subscription"
+    after(1, clearSubscription)
+
+  action follow(url: string)
+    nav = go(nav, url)
+  action setEmail(value: string)
+    email = value
+  action setPassword(value: string)
+    password = value
+  action signIn
+    send result = signIn(email, password)
+    password = ""
+  action signOut
+    send result = signOut()
+    paymentId = ""
+    item = ""
+    amount = ""
+    memo = ""
+    splitPayment = false
+    subscriptionId = ""
+    service = ""
+    price = ""
+    date = ""
+    historyId = ""
+    confirm = ""
+    nav = go(nav, "/")
+  action setPriceA(value: string)
+    priceA = value
+  action setQuantityA(value: string)
+    quantityA = value
+  action setPriceB(value: string)
+    priceB = value
+  action setQuantityB(value: string)
+    quantityB = value
+  action reload
+    send result = reload()
+  action setItem(value: string)
+    item = value
+  action setAmount(value: string)
+    amount = value
+  action setMemo(value: string)
+    memo = value
+  action editPayment(id: string, name: string, yen: number, note: string)
+    paymentId = id
+    item = name
+    amount = `${yen}`
+    memo = note
+    splitPayment = false
+    confirm = ""
+  action clearPayment
+    paymentId = ""
+    item = ""
+    amount = ""
+    memo = ""
+    splitPayment = false
+    confirm = ""
+  action setSplit(value: bool)
+    splitPayment = value
+  action savePayment
+    send result = savePayment(paymentId, item, amount, memo, splitPayment)
+  action deletePayment
+    send result = deletePayment(paymentId)
+    confirm = ""
+  action setService(value: string)
+    service = value
+  action setPrice(value: string)
+    price = value
+  action setDate(value: string)
+    date = value
+  action setCycle(value: string)
+    cycle = value
+  action editSubscription(id: string, name: string, yen: number, billing: string, renewal: string)
+    subscriptionId = id
+    service = name
+    price = `${yen}`
+    cycle = billing
+    date = renewal
+    confirm = ""
+  action clearSubscription
+    subscriptionId = ""
+    service = ""
+    price = ""
+    date = ""
+    cycle = "monthly"
+    confirm = ""
+  action saveSubscription
+    send result = saveSubscription(subscriptionId, service, price, cycle, date)
+  action deleteSubscription
+    send result = deleteSubscription(subscriptionId, service)
+    confirm = ""
+  action showHistory(id: string)
+    historyId = id
+  action ask(kind: string)
+    confirm = kind
+  action closeMonth
+    send result = closeMonth(household.activeId)
+    confirm = ""
+
+  view
+    main navigationKey=`${top(nav).id}` navigate=follow width="100%" height="100%" display="flex" flex-direction="column" background-color="-exact-background" testId="app"
+      header appearance="none" display="flex" align-items="center" gap=12 padding="12px 20px" border-bottom="1px solid -exact-separator"
+        text "Honoka" role="heading" aria-level=1 flex=1
+        if household.signedIn
+          text household.name color="-exact-secondary-label" testId="account-name"
+          button press=signOut disabled=busy testId="sign-out"
+            text "ログアウト"
+      scroll flex=1 min-height=0 padding=20
+        column gap=14 max-width="45rem" margin="0 auto"
+          if pending(household) or busy
+            text "読み込み中…" role="status"
+          if household.issue != ""
+            text household.issue role="alert" testId="load-error"
+          match result
+            case some(outcome)
+              if outcome.message != ""
+                text outcome.message role="status" testId="result"
+            case none
+          if not household.signedIn
+            text "ログイン" role="heading" aria-level=2
+            input type="email" value=email input=setEmail placeholder="メールアドレス" aria-label="メールアドレス" testId="email"
+            input type="password" value=password input=setPassword submit=signIn placeholder="パスワード" aria-label="パスワード" testId="password"
+            button press=signIn disabled=(busy or email == "" or password == "") buttonStyle="filled" testId="sign-in"
+              text "ログイン"
+          else
+            row gap=10 flex-wrap="wrap" align-items="center"
+              link href=path("payments") testId="payments-tab"
+                text "支払い"
+              link href=path("invoices") testId="invoices-tab"
+                text "請求"
+              link href=path("subscriptions") testId="subscriptions-tab"
+                text "サブスク"
+              link href=path("compare") testId="compare-tab"
+                text "価格比較"
+              button press=reload disabled=busy testId="refresh"
+                text "更新"
+            if page == "payments"
+              text (household.period == "" ? "今月の支払い" : household.period) role="heading" aria-level=2 testId="period"
+              if household.activeId == ""
+                text "今月の請求がありません"
+              else
+                if household.payments.length == 0 and not pending(household)
+                  text "支払いがまだありません"
+                for payment in household.payments key=payment.id
+                  row gap=8 align-items="center"
+                    if payment.owned
+                      button press=editPayment(payment.id, payment.item, payment.amount, payment.memo) testId=`payment-${payment.id}` flex=1
+                        text payment.item
+                    else
+                      text payment.item flex=1
+                    text `¥${payment.amount}`
+                text (paymentId == "" ? "支払いを追加" : "支払いを編集") role="heading" aria-level=3
+                input value=item input=setItem placeholder="品名" aria-label="品名" testId="payment-name"
+                input value=amount input=setAmount placeholder="金額" aria-label="金額" testId="payment-amount"
+                input value=memo input=setMemo placeholder="メモ" aria-label="メモ" testId="payment-memo"
+                if paymentId == ""
+                  row gap=8 align-items="center"
+                    input type="checkbox" checked=splitPayment change=setSplit aria-label="割り勘"
+                    text "割り勘"
+                row gap=8 flex-wrap="wrap"
+                  button press=savePayment disabled=(busy or item == "" or amount == "") buttonStyle="filled" testId="save-payment"
+                    text "保存"
+                  button press=clearPayment disabled=busy
+                    text "新規入力"
+                  if paymentId != ""
+                    button press=ask("payment") disabled=busy destructive=true testId="delete-payment"
+                      text "削除"
+                if confirm == "payment"
+                  text "この支払いを削除しますか？"
+                  row gap=8
+                    button press=deletePayment disabled=busy destructive=true testId="confirm-delete-payment"
+                      text "削除する"
+                    button press=ask("")
+                      text "キャンセル"
+            else if page == "invoices"
+              text "請求" role="heading" aria-level=2
+              if household.invoices.length == 0 and not pending(household)
+                text "請求がありません"
+              for invoice in household.invoices key=invoice.id
+                row gap=8 align-items="center"
+                  button press=showHistory(invoice.id) testId=`invoice-${invoice.id}` flex=1
+                    text (invoice.active ? `${invoice.period}（今月）` : invoice.period)
+                  text (invoice.balance >= 0 ? `受取 ¥${invoice.balance}` : `支払 ¥${-invoice.balance}`)
+              if historyId != ""
+                text "明細" role="heading" aria-level=3
+                for payment in history key=payment.id
+                  row gap=8
+                    text payment.item flex=1
+                    text `¥${payment.amount}`
+              if household.canClose and household.activeId != ""
+                if confirm == "month"
+                  text "今月の精算を完了しますか？"
+                  row gap=8
+                    button press=closeMonth disabled=busy destructive=true testId="confirm-month"
+                      text "精算を完了する"
+                    button press=ask("")
+                      text "キャンセル"
+                else
+                  button press=ask("month") disabled=busy testId="close-month"
+                    text "今月を精算"
+            else if page == "subscriptions"
+              text "サブスクリプション" role="heading" aria-level=2
+              text `月額 ¥${household.myTotal + household.partnerTotal}（あなた ¥${household.myTotal}・パートナー ¥${household.partnerTotal}）` testId="monthly-total"
+              if household.subscriptions.length == 0 and not pending(household)
+                text "サブスクリプションがありません"
+              for subscription in household.subscriptions key=subscription.id
+                row gap=8 align-items="center"
+                  if subscription.owned
+                    button press=editSubscription(subscription.id, subscription.name, subscription.amount, subscription.cycle, subscription.date) testId=`subscription-${subscription.id}` flex=1
+                      text subscription.name
+                  else
+                    text subscription.name flex=1
+                  text `¥${subscription.amount}`
+              text (subscriptionId == "" ? "サブスクを追加" : "サブスクを編集") role="heading" aria-level=3
+              input value=service input=setService placeholder="サービス名" aria-label="サービス名" testId="service"
+              input value=price input=setPrice placeholder="金額" aria-label="金額" testId="subscription-price"
+              input value=date input=setDate placeholder="次回請求日 YYYY-MM-DD" aria-label="次回請求日" testId="subscription-date"
+              row gap=8 flex-wrap="wrap"
+                button press=setCycle("monthly") aria-pressed=(cycle == "monthly")
+                  text "月額"
+                button press=setCycle("yearly") aria-pressed=(cycle == "yearly")
+                  text "年額"
+                button press=saveSubscription disabled=(busy or service == "" or price == "" or date == "") buttonStyle="filled" testId="save-subscription"
+                  text "保存"
+                button press=clearSubscription disabled=busy
+                  text "新規入力"
+                if subscriptionId != ""
+                  button press=ask("subscription") disabled=busy destructive=true testId="delete-subscription"
+                    text "削除"
+              if confirm == "subscription"
+                text "このサブスクリプションを削除しますか？"
+                row gap=8
+                  button press=deleteSubscription disabled=busy destructive=true testId="confirm-delete-subscription"
+                    text "削除する"
+                  button press=ask("")
+                    text "キャンセル"
+            else if page == "compare"
+              text "価格比較" role="heading" aria-level=2
+              text "商品A" role="heading" aria-level=3
+              input value=priceA input=setPriceA placeholder="価格（円）" aria-label="商品Aの価格" testId="price-a"
+              input value=quantityA input=setQuantityA placeholder="容量・数量" aria-label="商品Aの数量" testId="quantity-a"
+              text "商品B" role="heading" aria-level=3
+              input value=priceB input=setPriceB placeholder="価格（円）" aria-label="商品Bの価格" testId="price-b"
+              input value=quantityB input=setQuantityB placeholder="容量・数量" aria-label="商品Bの数量" testId="quantity-b"
+              if comparison.valid
+                text comparison.summary role="status" testId="price-result"
+                text `商品A ¥${comparison.unitA} / 単位`
+                text `商品B ¥${comparison.unitB} / 単位`
