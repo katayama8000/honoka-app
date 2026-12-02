@@ -35,6 +35,7 @@ export const useSubscription = () => {
   }, [coupleId, userId, setSnapshot]);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- The request sets loading until the API responds.
     void fetchSubscriptions();
   }, [fetchSubscriptions]);
 

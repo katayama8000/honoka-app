@@ -1,6 +1,7 @@
 import { fetchHouseholdId, requireHonokaApiUrl } from "@/lib/honokaApi";
 
+const fetchCoupleId = () => fetchHouseholdId(requireHonokaApiUrl());
+
 export const useCouple = () => {
-  const fetchCoupleId = async () => fetchHouseholdId(requireHonokaApiUrl());
   return { fetchCoupleId };
 };

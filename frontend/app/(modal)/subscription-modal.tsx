@@ -24,6 +24,13 @@ import { pushNotificationClient } from "@/utils/pushNotificationClient";
 
 type FormMode = "add" | "edit";
 
+type FormData = {
+  serviceName: Subscription["service_name"];
+  monthlyAmount: Subscription["monthly_amount"] | null;
+  billingCycle: Subscription["billing_cycle"];
+  nextBillingDate: Subscription["next_billing_date"];
+};
+
 const getNextMonthDate = (): string => dayjs().add(1, "month").format("YYYY-MM-DD");
 
 const SubscriptionFormScreen: FC = () => {
@@ -31,32 +38,40 @@ const SubscriptionFormScreen: FC = () => {
   const params = useLocalSearchParams<{
     mode: FormMode;
     id: string;
-    serviceName?: string;
-    monthlyAmount?: string;
-    billingCycle?: string;
-    nextBillingDate?: string;
   }>();
 
   const { addSubscriptionWithData, updateSubscription, isLoading, subscriptions } = useSubscription();
   const [couple_id] = useAtom(coupleIdAtom);
   const [user] = useAtom(userAtom);
 
-  const [mode, setMode] = useState<FormMode>("add");
-  const [subscriptionId, setSubscriptionId] = useState<number | null>(null);
+  const subscriptionId = params.mode === "edit" && params.id ? Number(params.id) : null;
+  const mode = subscriptionId === null ? "add" : "edit";
   const [datePickerOpen, setDatePickerOpen] = useState<boolean>(false);
   const { setOptions } = useNavigation();
 
-  const [formData, setFormData] = useState<{
-    serviceName: Subscription["service_name"];
-    monthlyAmount: Subscription["monthly_amount"] | null;
-    billingCycle: Subscription["billing_cycle"];
-    nextBillingDate: Subscription["next_billing_date"];
-  }>({
-    serviceName: "",
-    monthlyAmount: null,
-    billingCycle: "monthly",
-    nextBillingDate: getNextMonthDate(),
-  });
+  const [initialBillingDate] = useState(getNextMonthDate);
+  const [draft, setDraft] = useState<{ subscriptionId: number | null; changes: Partial<FormData> }>();
+  const subscription = subscriptions.find(({ id }) => id === subscriptionId);
+  const formData: FormData = {
+    serviceName: subscription?.service_name ?? "",
+    monthlyAmount: subscription?.monthly_amount ?? null,
+    billingCycle: subscription?.billing_cycle ?? "monthly",
+    nextBillingDate: subscription?.next_billing_date ?? initialBillingDate,
+    ...(draft && draft.subscriptionId === subscriptionId && draft.changes),
+  };
+
+  const updateForm = useCallback(
+    (change: Partial<FormData>) => {
+      setDraft((previous) => ({
+        subscriptionId,
+        changes: {
+          ...(previous && previous.subscriptionId === subscriptionId && previous.changes),
+          ...change,
+        },
+      }));
+    },
+    [subscriptionId],
+  );
 
   useEffect(() => {
     setOptions({
@@ -64,51 +79,9 @@ const SubscriptionFormScreen: FC = () => {
       headerTitleStyle: { fontSize: 22, color: Colors.white },
       headerStyle: { backgroundColor: Colors.primary },
     });
-    if (params.mode === "edit" && params.id) {
-      setMode("edit");
-      setSubscriptionId(Number(params.id));
-      setInitialDataLoaded(false);
+  }, [mode, setOptions]);
 
-      const subscription = subscriptions.find(({ id }) => id === Number(params.id));
-      if (subscription) {
-        setFormData({
-          serviceName: subscription.service_name,
-          monthlyAmount: subscription.monthly_amount,
-          billingCycle: subscription.billing_cycle,
-          nextBillingDate: subscription.next_billing_date,
-        });
-        setInitialDataLoaded(true);
-      }
-    } else {
-      setMode("add");
-      setInitialDataLoaded(false);
-      setFormData({
-        serviceName: "",
-        monthlyAmount: null,
-        billingCycle: "monthly",
-        nextBillingDate: getNextMonthDate(),
-      });
-    }
-  }, [params.mode, params.id, subscriptions, mode, setOptions]);
-
-  const [initialDataLoaded, setInitialDataLoaded] = useState<boolean>(false);
-
-  useEffect(() => {
-    if (mode === "edit" && subscriptionId && subscriptions.length > 0 && !initialDataLoaded) {
-      const subscription = subscriptions.find(({ id }) => id === subscriptionId);
-      if (subscription) {
-        setFormData({
-          serviceName: subscription.service_name,
-          monthlyAmount: subscription.monthly_amount,
-          billingCycle: subscription.billing_cycle,
-          nextBillingDate: subscription.next_billing_date,
-        });
-        setInitialDataLoaded(true);
-      }
-    }
-  }, [subscriptions, mode, subscriptionId, initialDataLoaded]);
-
-  const handleSubmit = useCallback(async () => {
+  const handleSubmit = async () => {
     if (!formData.serviceName || formData.monthlyAmount === null || formData.nextBillingDate === "") {
       Alert.alert("入力エラー", "すべての項目を入力してください");
       return;
@@ -143,11 +116,7 @@ const SubscriptionFormScreen: FC = () => {
       console.error("Error submitting form:", error);
       Alert.alert("エラー", "処理中にエラーが発生しました。もう一度お試しください。");
     }
-  }, [formData, mode, subscriptionId, updateSubscription, addSubscriptionWithData, back, couple_id, user]);
-
-  const handleDateChange = useCallback((date: Date) => {
-    setFormData((prev) => ({ ...prev, nextBillingDate: dayjs(date).format("YYYY-MM-DD") }));
-  }, []);
+  };
 
   const isFormValid = formData.serviceName && formData.monthlyAmount !== null && formData.nextBillingDate;
 
@@ -173,7 +142,7 @@ const SubscriptionFormScreen: FC = () => {
             <TextInput
               style={styles.input}
               value={formData.serviceName}
-              onChangeText={(text) => setFormData((prev) => ({ ...prev, serviceName: text }))}
+              onChangeText={(text) => updateForm({ serviceName: text })}
               placeholder="Netflix, Spotify など"
               placeholderTextColor={Colors.light.icon}
               maxLength={50}
@@ -189,10 +158,7 @@ const SubscriptionFormScreen: FC = () => {
               value={formData.monthlyAmount?.toString() || ""}
               onChangeText={(text) => {
                 const numericValue = text.replace(/[^0-9]/g, "");
-                setFormData((prev) => ({
-                  ...prev,
-                  monthlyAmount: numericValue ? Number(numericValue) : null,
-                }));
+                updateForm({ monthlyAmount: numericValue ? Number(numericValue) : null });
               }}
               placeholder="1000"
               placeholderTextColor={Colors.light.icon}
@@ -209,7 +175,7 @@ const SubscriptionFormScreen: FC = () => {
                   styles.billingCycleButton,
                   formData.billingCycle === "monthly" && styles.billingCycleButtonActive,
                 ]}
-                onPress={() => setFormData((prev) => ({ ...prev, billingCycle: "monthly" }))}
+                onPress={() => updateForm({ billingCycle: "monthly" })}
               >
                 <Text
                   style={[
@@ -225,7 +191,7 @@ const SubscriptionFormScreen: FC = () => {
                   styles.billingCycleButton,
                   formData.billingCycle === "yearly" && styles.billingCycleButtonActive,
                 ]}
-                onPress={() => setFormData((prev) => ({ ...prev, billingCycle: "yearly" }))}
+                onPress={() => updateForm({ billingCycle: "yearly" })}
               >
                 <Text
                   style={[
@@ -251,10 +217,10 @@ const SubscriptionFormScreen: FC = () => {
               modal
               mode="date"
               open={datePickerOpen}
-              date={formData.nextBillingDate ? dayjs(formData.nextBillingDate).toDate() : new Date()}
+              date={dayjs(formData.nextBillingDate || initialBillingDate).toDate()}
               onConfirm={(date) => {
                 setDatePickerOpen(false);
-                handleDateChange(date);
+                updateForm({ nextBillingDate: dayjs(date).format("YYYY-MM-DD") });
               }}
               onCancel={() => setDatePickerOpen(false)}
               locale="ja"
