@@ -85,6 +85,19 @@ Check `/health` at the resulting HTTPS URL, set that URL as
 signed-in preview account. Deploy the Worker before publishing an Expo preview
 build that calls the profile and partner endpoints.
 
+### Deploy preview from GitHub Actions
+
+The **Deploy Rust API preview** workflow runs after backend changes land on
+`main`. You can also run it manually from the repository's Actions tab on
+`main`. It runs the Rust tests, deploys `honoka-api-preview`, and checks `/health`.
+
+- Set the GitHub Actions variable `CLOUDFLARE_ACCOUNT_ID` to the account that owns
+  the preview Worker.
+- Set the GitHub Actions secret `CLOUDFLARE_API_TOKEN` to a Cloudflare token with
+  Workers deployment permission scoped to that account.
+- Configure the preview Worker's Supabase settings and Web origin in Cloudflare.
+  The workflow uses `--keep-vars` to preserve the settings on the deployed Worker.
+
 Push notifications use Expo Push Service. If the Expo project enforces enhanced
 push security, set `EXPO_PUSH_ACCESS_TOKEN` on the API server or as a Wrangler
 secret. Configure `EXPO_PUBLIC_HONOKA_API_URL` for the matching API environment
