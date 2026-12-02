@@ -29,3 +29,17 @@ bun exact.mjs web
 
 Native push enrollment, background reminders, speech input, secure persistent
 sessions, and native distribution still need porting or device verification.
+
+## Android preview on EAS
+
+The `exact-preview` profile builds an internal APK against Honoka's preview API
+and Supabase publishable key. It uses its own package ID so it can be installed
+alongside the Expo version. From this directory, with the Honoka EAS account
+already linked and signed in:
+
+```sh
+bun install --frozen-lockfile
+bunx eas build --platform android --profile exact-preview --non-interactive
+```
+
+The APK's user-facing version is set in this directory's `package.json`.

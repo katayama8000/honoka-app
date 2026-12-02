@@ -1,0 +1,21 @@
+{
+  "cli": {
+    "appVersionSource": "local"
+  },
+  "build": {
+    "exact-preview": {
+      "distribution": "internal",
+      "environment": "preview",
+      "withoutCredentials": true,
+      "bun": "1.4.2",
+      "env": {
+        "EXACT_REF": "ac8f88b3219aaba32875c74de433a56a123cba4e",
+        "EXACT_FEEDBACK": "0"
+      },
+      "android": {
+        "config": "exact-android-preview.yml",
+        "image": "ubuntu-26.04-jdk-17-ndk-r27b-sdk-58"
+      }
+    }
+  }
+}

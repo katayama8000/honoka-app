@@ -1,0 +1,30 @@
+build:
+  name: Honoka Exact Android preview
+  steps:
+    - eas/checkout
+    - eas/install_node_modules
+    - eas/resolve_build_config
+    - run:
+        name: Prepare Exact and Android SDK
+        command: |
+          set -eu
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"             'platforms;android-37.2' 'build-tools;37.0.0' 'ndk;27.1.12297006'
+          sh .ci/prepare-android.sh
+    - run:
+        name: Build Exact APK
+        command: |
+          set -eu
+          export EXACT_VERSION="$(bun -p 'require("./package.json").version')"
+          export EXACT_BUILD_NUMBER=1
+          export EXACT_UPDATE_TRUST=production
+          export HONOKA_API_URL="${EXPO_PUBLIC_HONOKA_API_URL:?Configure the preview API URL in EAS}"
+          export HONOKA_SUPABASE_KEY="${EXPO_PUBLIC_SUPABASE_KEY:?Configure the Supabase publishable key in EAS preview}"
+          bun "$EXACT/scripts/exact.mjs" setup --check --platform android
+          build_status=0
+          bun exact.mjs android --release --no-install --json > artifact.json 2> exact-build.log || build_status=$?
+          sed '/import.meta.env.HONOKA_SUPABASE_KEY/d' exact-build.log
+          exit "$build_status"
+    - eas/upload_artifact:
+        inputs:
+          type: application-archive
+          path: target/android/app/outputs/apk/release/app-release.apk

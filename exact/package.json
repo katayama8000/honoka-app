@@ -5,5 +5,11 @@
     "build": "bun exact.mjs web-build --out dist",
     "start": "bun exact.mjs serve dist"
   },
-  "dependencies": {}
+  "dependencies": {},
+  "version": "2.8.6",
+  "packageManager": "bun@1.4.2",
+  "devDependencies": {
+    "eas-cli": "27.11.0",
+    "expo-modules-autolinking": "57.0.18"
+  }
 }

@@ -10,7 +10,10 @@
     "name": "Honoka"
   },
   "host": {
-    "web": {}
+    "web": {},
+    "android": {
+      "id": "com.katayama9000.honoka.exact"
+    }
   },
   "deploy": {
     "store": {
