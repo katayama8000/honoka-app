@@ -113,7 +113,6 @@ export default function RootLayout() {
   );
 }
 
-// Web では画面幅いっぱいに伸びないよう、モバイル程度の幅で中央に寄せる
 const MOBILE_MAX_WIDTH = 480;
 
 const styles = StyleSheet.create({

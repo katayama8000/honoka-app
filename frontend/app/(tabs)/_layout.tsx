@@ -16,7 +16,6 @@ export default function TabLayout() {
           fontSize: 12,
           fontWeight: "bold",
         },
-        // Web には下端の safe area がなく、既定の高さ (49px) だと 28px のアイコンとラベルが収まらず下が切れる
         ...(Platform.OS === "web" && { tabBarStyle: { height: 64, paddingBottom: 8 } }),
         headerShown: true,
         headerStyle: {
