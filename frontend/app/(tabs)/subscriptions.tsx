@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -211,40 +212,56 @@ const SubscriptionItem: FC<SubscriptionItemProps> = memo(
 
     return (
       <View style={styles.itemContainer}>
-        <View style={styles.itemHeader}>
-          <Text style={styles.serviceName}>{subscription.service_name}</Text>
+        <Pressable
+          onPress={isOwner ? onEdit : undefined}
+          disabled={!isOwner}
+          accessible={isOwner}
+          accessibilityRole={isOwner ? "button" : undefined}
+          accessibilityLabel={isOwner ? `${subscription.service_name}を編集` : undefined}
+        >
+          <View style={[styles.itemHeader, isOwner && styles.itemHeaderWithActions]}>
+            <Text style={styles.serviceName}>{subscription.service_name}</Text>
+          </View>
+
+          <View style={styles.itemDetails}>
+            <View style={styles.amountContainer}>
+              <Text style={styles.amount}>¥{subscription.monthly_amount.toLocaleString()}</Text>
+              <Text style={styles.billingCycle}>({getBillingCycleText(subscription.billing_cycle)})</Text>
+            </View>
+
+            <View style={styles.metaInfoContainer}>
+              <View style={styles.nextBillingContainer}>
+                <Ionicons name="calendar" size={16} color={Colors.light.icon} />
+                <Text style={styles.nextBillingDate}>次回更新日: {formatDate(subscription.next_billing_date)}</Text>
+              </View>
+
+              <View style={styles.creatorContainer}>
+                <Ionicons name="person" size={16} color={Colors.light.icon} />
+                <Text style={styles.creatorText}>作成者: {getCreatorText()}</Text>
+              </View>
+            </View>
+          </View>
+        </Pressable>
+        {isOwner && (
           <View style={styles.actionButtons}>
-            {isOwner && (
-              <TouchableOpacity onPress={onEdit} style={styles.editButton}>
-                <Ionicons name="create" size={18} color={Colors.primary} />
-              </TouchableOpacity>
-            )}
-            {isOwner && (
-              <TouchableOpacity onPress={handleDelete} style={styles.deleteButton}>
-                <Ionicons name="trash" size={18} color={Colors.secondary} />
-              </TouchableOpacity>
-            )}
+            <TouchableOpacity
+              onPress={onEdit}
+              style={styles.editButton}
+              accessibilityLabel="編集"
+              accessibilityRole="button"
+            >
+              <Ionicons name="create" size={18} color={Colors.primary} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleDelete}
+              style={styles.deleteButton}
+              accessibilityLabel="削除"
+              accessibilityRole="button"
+            >
+              <Ionicons name="trash" size={18} color={Colors.secondary} />
+            </TouchableOpacity>
           </View>
-        </View>
-
-        <View style={styles.itemDetails}>
-          <View style={styles.amountContainer}>
-            <Text style={styles.amount}>¥{subscription.monthly_amount.toLocaleString()}</Text>
-            <Text style={styles.billingCycle}>({getBillingCycleText(subscription.billing_cycle)})</Text>
-          </View>
-
-          <View style={styles.metaInfoContainer}>
-            <View style={styles.nextBillingContainer}>
-              <Ionicons name="calendar" size={16} color={Colors.light.icon} />
-              <Text style={styles.nextBillingDate}>次回更新日: {formatDate(subscription.next_billing_date)}</Text>
-            </View>
-
-            <View style={styles.creatorContainer}>
-              <Ionicons name="person" size={16} color={Colors.light.icon} />
-              <Text style={styles.creatorText}>作成者: {getCreatorText()}</Text>
-            </View>
-          </View>
-        </View>
+        )}
       </View>
     );
   },
@@ -364,6 +381,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 12,
   },
+  itemHeaderWithActions: {
+    minHeight: 32,
+    paddingRight: 80,
+  },
   serviceName: {
     fontSize: 18,
     fontWeight: defaultFontWeight,
@@ -371,6 +392,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   actionButtons: {
+    position: "absolute",
+    top: 16,
+    right: 16,
     flexDirection: "row",
     gap: 8,
   },

@@ -318,6 +318,7 @@ const PaymentItem: FC<PaymentItemProps> = ({
       partnerLabel={partnerName || "パートナー"}
       showDate={true}
       actionButtons={actionButtons}
+      onEdit={isOwner ? handleEditPayment : undefined}
     />
   );
 };
