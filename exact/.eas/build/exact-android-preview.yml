@@ -12,6 +12,9 @@ build:
           sh .ci/prepare-android.sh
     - run:
         name: Build Exact APK
+        id: exact_apk
+        outputs: [apk_path]
+        shell: /bin/bash
         command: |
           set -eu
           export EXACT_VERSION="$(bun -p 'require("./package.json").version')"
@@ -20,11 +23,12 @@ build:
           export HONOKA_API_URL="${EXPO_PUBLIC_HONOKA_API_URL:?Configure the preview API URL in EAS}"
           export HONOKA_SUPABASE_KEY="${EXPO_PUBLIC_SUPABASE_KEY:?Configure the Supabase publishable key in EAS preview}"
           bun "$EXACT/scripts/exact.mjs" setup --check --platform android
-          build_status=0
-          bun exact.mjs android --release --no-install --json > artifact.json 2> exact-build.log || build_status=$?
-          sed '/import.meta.env.HONOKA_SUPABASE_KEY/d' exact-build.log
-          exit "$build_status"
+          bun exact.mjs android --release --no-install --json > artifact.json \
+            2> >(sed '/import.meta.env.HONOKA_SUPABASE_KEY/d' >&2)
+          apk="$PWD/target/android/app/outputs/apk/release/app-release.apk"
+          test -s "$apk"
+          set-output apk_path "$(realpath "$apk")"
     - eas/upload_artifact:
         inputs:
           type: application-archive
-          path: target/android/app/outputs/apk/release/app-release.apk
+          path: ${ steps.exact_apk.apk_path }
