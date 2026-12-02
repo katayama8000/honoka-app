@@ -1,0 +1,73 @@
+name: Deploy Web Production
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-web-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://household-account-book.expo.app/
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      APP_ENV: production
+      EXPO_PUBLIC_APP_ENV: production
+      EXPO_PUBLIC_ENV: production
+      EXPO_PUBLIC_HONOKA_API_URL: https://honoka-api.tattu-0310.workers.dev
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.5.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Export the production web app
+        env:
+          EXPO_PUBLIC_SUPABASE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_KEY }}
+        run: |
+          : "${EXPO_PUBLIC_SUPABASE_KEY:?Set EXPO_PUBLIC_SUPABASE_KEY in the production environment}"
+          pnpm exec expo export --platform web --clear
+      - uses: expo/expo-github-action@v9
+        with:
+          packager: npm
+          eas-version: '27.11.0'
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Publish to Expo Hosting
+        run: eas deploy --prod --environment production --no-source-maps --non-interactive
+      - name: Verify the production release
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          curl --fail --silent --show-error --max-time 15 --retry 6 --retry-delay 5 --retry-all-errors \
+            https://household-account-book.expo.app/ --output /dev/null
+          for attempt in {1..12}; do
+            if curl --fail --silent --show-error --max-time 10 \
+              https://household-account-book.expo.app/api/version |
+              jq --exit-status --arg version "$version" \
+                '.environment == "production" and .version == $version' >/dev/null; then
+              exit 0
+            fi
+            if [[ "$attempt" != 12 ]]; then
+              sleep 5
+            fi
+          done
+          echo "The production version endpoint did not report version $version."
+          exit 1
