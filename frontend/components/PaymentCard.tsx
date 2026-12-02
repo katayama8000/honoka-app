@@ -1,5 +1,5 @@
 import type { FC } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Colors } from "@/constants/Colors";
 import { defaultFontWeight, defaultShadowColor } from "@/style/defaultStyle";
 import type { Payment } from "@/types/Row";
@@ -11,6 +11,7 @@ type PaymentCardProps = {
   partnerLabel?: string;
   showDate?: boolean;
   actionButtons?: React.ReactNode;
+  onEdit?: () => void;
 };
 
 export const PaymentCard: FC<PaymentCardProps> = ({
@@ -20,11 +21,19 @@ export const PaymentCard: FC<PaymentCardProps> = ({
   partnerLabel = "パートナー",
   showDate = false,
   actionButtons,
+  onEdit,
 }) => {
   return (
     <View style={styles.cardContainer}>
       <View style={styles.card}>
-        <View style={styles.cardContent}>
+        <Pressable
+          style={styles.cardContent}
+          onPress={onEdit}
+          disabled={!onEdit}
+          accessible={!!onEdit}
+          accessibilityRole={onEdit ? "button" : undefined}
+          accessibilityLabel={onEdit ? `${payment.item}を編集` : undefined}
+        >
           <Text style={styles.itemTitle}>{payment.item}</Text>
           {showDate && (
             <Text style={styles.dateText}>
@@ -39,7 +48,7 @@ export const PaymentCard: FC<PaymentCardProps> = ({
           )}
           <Text style={styles.amountText}>{payment.amount.toLocaleString()}円</Text>
           {payment.memo && <Text style={styles.memoText}>{payment.memo}</Text>}
-        </View>
+        </Pressable>
 
         <View style={isOwner ? styles.ownerIndicator : styles.partnerIndicator}>
           <Text style={isOwner ? styles.ownerText : styles.partnerText}>{isOwner ? ownerLabel : partnerLabel}</Text>
