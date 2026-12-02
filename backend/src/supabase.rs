@@ -1,7 +1,7 @@
 use std::error::Error;
 
 use axum::http::{HeaderValue, StatusCode};
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use url::Url;
 use uuid::Uuid;
 
@@ -17,10 +17,16 @@ pub(crate) struct Supabase {
     api_key: HeaderValue,
     auth_url: Url,
     couples_url: Url,
+    users_url: Url,
 }
 
 impl Supabase {
-    pub(crate) fn new(url: Url, key: &str, couples_table: &str) -> Result<Self, Box<dyn Error>> {
+    pub(crate) fn new(
+        url: Url,
+        key: &str,
+        couples_table: &str,
+        users_table: &str,
+    ) -> Result<Self, Box<dyn Error>> {
         if key.trim().is_empty() || key.starts_with("sb_secret_") {
             return Err("SUPABASE_PUBLISHABLE_KEY must be a publishable or legacy anon key".into());
         }
@@ -34,6 +40,7 @@ impl Supabase {
             api_key,
             auth_url: url.join("/auth/v1/user")?,
             couples_url: url.join(&format!("/rest/v1/{couples_table}"))?,
+            users_url: url.join(&format!("/rest/v1/{users_table}"))?,
         })
     }
 
@@ -48,17 +55,69 @@ impl Supabase {
         user_id: Uuid,
     ) -> Result<Option<i64>, ApiError> {
         let user_id = user_id.to_string();
-        let filter = format!("(user1_id.eq.{user_id},user2_id.eq.{user_id})");
-        let mut url = self.couples_url.clone();
-        url.query_pairs_mut()
-            .append_pair("select", "id,user1_id,user2_id")
-            .append_pair("or", &filter);
-        let couples: Vec<Couple> = self.get_json(url, token, "household lookup").await?;
+        let couples = self.couples_for_user(token, &user_id, None).await?;
         Ok(
             unique_couple_id(couples.iter().filter(|couple| couple.user1_id == user_id)).or_else(
                 || unique_couple_id(couples.iter().filter(|couple| couple.user2_id == user_id)),
             ),
         )
+    }
+
+    pub(crate) async fn partner_id(
+        &self,
+        token: &str,
+        user_id: Uuid,
+        couple_id: i64,
+    ) -> Result<Option<Uuid>, ApiError> {
+        let user_id = user_id.to_string();
+        let couples = self
+            .couples_for_user(token, &user_id, Some(couple_id))
+            .await?;
+        let partner = match couples.as_slice() {
+            [couple] if couple.id == couple_id && couple.user1_id == user_id => &couple.user2_id,
+            [couple] if couple.id == couple_id && couple.user2_id == user_id => &couple.user1_id,
+            _ => return Ok(None),
+        };
+        Ok(Uuid::parse_str(partner).ok())
+    }
+
+    pub(crate) async fn profile(
+        &self,
+        token: &str,
+        user_id: Uuid,
+    ) -> Result<Option<Profile>, ApiError> {
+        let user_id = user_id.to_string();
+        let mut url = self.users_url.clone();
+        url.query_pairs_mut()
+            .append_pair("select", "id,user_id,created_at,name,expo_push_token")
+            .append_pair("user_id", &format!("eq.{user_id}"))
+            .append_pair("limit", "2");
+        let profiles: Vec<Profile> = self.get_json(url, token, "profile lookup").await?;
+        let mut profiles = profiles.into_iter();
+        Ok(match (profiles.next(), profiles.next()) {
+            (Some(profile), None) if profile.user_id == user_id => Some(profile),
+            _ => None,
+        })
+    }
+
+    async fn couples_for_user(
+        &self,
+        token: &str,
+        user_id: &str,
+        couple_id: Option<i64>,
+    ) -> Result<Vec<Couple>, ApiError> {
+        let filter = format!("(user1_id.eq.{user_id},user2_id.eq.{user_id})");
+        let mut url = self.couples_url.clone();
+        {
+            let mut query = url.query_pairs_mut();
+            query
+                .append_pair("select", "id,user1_id,user2_id")
+                .append_pair("or", &filter);
+            if let Some(id) = couple_id {
+                query.append_pair("id", &format!("eq.{id}"));
+            }
+        }
+        self.get_json(url, token, "household lookup").await
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -178,6 +237,15 @@ struct Couple {
     id: i64,
     user1_id: String,
     user2_id: String,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Profile {
+    id: i64,
+    user_id: String,
+    created_at: String,
+    name: String,
+    expo_push_token: String,
 }
 
 fn unique_couple_id<'a>(mut matches: impl Iterator<Item = &'a Couple>) -> Option<i64> {

@@ -21,9 +21,14 @@ The default listener is `127.0.0.1:3000`. Set `HONOKA_BIND_ADDR` to change it.
 `dev_couples`, and production uses `couples`.
 
 - `GET /health` checks that the API is listening.
+- `GET /v1/me` returns the signed-in user's profile.
 - `GET /v1/household` accepts `Authorization: Bearer <Supabase access token>`
   and returns `{"couple_id": 123}`. It returns 401 for a missing or rejected session
   and 404 when the signed-in user has no matching household.
+- `GET /v1/household/{couple_id}/partner` returns the other member's profile
+  after verifying that the signed-in user belongs to the requested household.
+  Both profile endpoints use the same bearer authentication as the household
+  endpoint and return 404 if the requested profile is unavailable.
 
 Set `EXPO_PUBLIC_HONOKA_API_URL` in the frontend environment to the API origin
 reachable by the mobile app. Use an HTTPS endpoint for remote builds. Leave it
@@ -40,9 +45,8 @@ require no Supabase credentials.
 
 ## Cloudflare Workers preview
 
-The Worker serves the same `/health` and `/v1/household` routes as the local
-server. `wrangler.toml` configures a separate `honoka-api-preview` Worker that
-uses the preview tables.
+The Worker serves the same routes as the local server. `wrangler.toml`
+configures a separate `honoka-api-preview` Worker that uses the preview tables.
 
 From `backend/`, install the WebAssembly target and the Rust Worker builder.
 
@@ -72,4 +76,5 @@ npx wrangler deploy --secrets-file .dev.vars
 
 Check `/health` at the resulting HTTPS URL, set that URL as
 `EXPO_PUBLIC_HONOKA_API_URL` in Expo preview, and verify household loading with a
-signed-in preview account.
+signed-in preview account. Deploy the Worker before publishing an Expo preview
+build that calls the profile and partner endpoints.

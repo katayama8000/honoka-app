@@ -8,6 +8,7 @@ use super::{Supabase, app, parse_web_origin};
 
 const USER: &str = "1e92bc77-49bb-48ae-8de4-065899a16a6c";
 const OTHER: &str = "acf7fb56-2f64-4c6c-925d-5a3c7fe7cdbc";
+const STRANGER: &str = "57abccfa-506d-43aa-8242-21d4daaf6191";
 
 async fn serve(router: axum::Router) -> reqwest::Url {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -17,6 +18,11 @@ async fn serve(router: axum::Router) -> reqwest::Url {
 }
 
 async fn mock_api(table: &'static str, couples: String) -> reqwest::Url {
+    let users_table = if table == "dev_couples" {
+        "dev_users"
+    } else {
+        "users"
+    };
     let upstream = serve(
         axum::Router::new()
             .route(
@@ -42,72 +48,90 @@ async fn mock_api(table: &'static str, couples: String) -> reqwest::Url {
                         couples
                     },
                 ),
+            )
+            .route(
+                &format!("/rest/v1/{users_table}"),
+                get(|headers: HeaderMap, RawQuery(query): RawQuery| async move {
+                    assert_eq!(headers[header::AUTHORIZATION], "Bearer verified-session");
+                    assert_eq!(headers["apikey"], "test-public-key");
+                    let query = query.unwrap();
+                    let user_id = if query.contains(&format!("user_id=eq.{USER}")) {
+                        USER
+                    } else {
+                        assert!(query.contains(&format!("user_id=eq.{OTHER}")));
+                        OTHER
+                    };
+                    format!(r#"[{{"id":1,"user_id":"{user_id}","created_at":"2026-12-01T00:00:00","name":"Example","expo_push_token":"test-token","unrelated_field":"private"}}]"#)
+                }),
             ),
     )
     .await;
 
     serve(app(
-        Supabase::new(upstream, "test-public-key", table).unwrap(),
+        Supabase::new(upstream, "test-public-key", table, users_table).unwrap(),
         None,
     ))
     .await
 }
 
 #[tokio::test]
-async fn household_cors_allows_only_the_configured_web_origin() {
+async fn protected_routes_allow_only_the_configured_web_origin() {
     let web_origin = "http://localhost:8081";
     let supabase = Supabase::new(
         "https://example.invalid/".parse().unwrap(),
         "test-public-key",
         "dev_couples",
+        "dev_users",
     )
     .unwrap();
     let base = serve(app(supabase, Some(parse_web_origin(web_origin).unwrap()))).await;
-    let url = base.join("v1/household").unwrap();
     let client = reqwest::Client::new();
 
-    let preflight = |origin| {
-        client
-            .request(reqwest::Method::OPTIONS, url.clone())
-            .header(header::ORIGIN, origin)
-            .header(header::ACCESS_CONTROL_REQUEST_METHOD, "GET")
-            .header(header::ACCESS_CONTROL_REQUEST_HEADERS, "authorization")
+    for path in ["v1/household", "v1/me", "v1/household/27/partner"] {
+        let url = base.join(path).unwrap();
+        let preflight = |origin| {
+            client
+                .request(reqwest::Method::OPTIONS, url.clone())
+                .header(header::ORIGIN, origin)
+                .header(header::ACCESS_CONTROL_REQUEST_METHOD, "GET")
+                .header(header::ACCESS_CONTROL_REQUEST_HEADERS, "authorization")
+                .send()
+        };
+
+        let allowed = preflight(web_origin).await.unwrap();
+        assert!(allowed.status().is_success());
+        assert_eq!(
+            allowed.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
+            web_origin
+        );
+        assert_eq!(
+            allowed.headers()[header::ACCESS_CONTROL_ALLOW_METHODS],
+            "GET"
+        );
+        assert_eq!(
+            allowed.headers()[header::ACCESS_CONTROL_ALLOW_HEADERS],
+            "authorization"
+        );
+
+        let denied = preflight("https://other.example").await.unwrap();
+        assert!(
+            !denied
+                .headers()
+                .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+        );
+
+        let response = client
+            .get(url)
+            .header(header::ORIGIN, web_origin)
             .send()
-    };
-
-    let allowed = preflight(web_origin).await.unwrap();
-    assert!(allowed.status().is_success());
-    assert_eq!(
-        allowed.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
-        web_origin
-    );
-    assert_eq!(
-        allowed.headers()[header::ACCESS_CONTROL_ALLOW_METHODS],
-        "GET"
-    );
-    assert_eq!(
-        allowed.headers()[header::ACCESS_CONTROL_ALLOW_HEADERS],
-        "authorization"
-    );
-
-    let denied = preflight("https://other.example").await.unwrap();
-    assert!(
-        !denied
-            .headers()
-            .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN)
-    );
-
-    let response = client
-        .get(url)
-        .header(header::ORIGIN, web_origin)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-    assert_eq!(
-        response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
-        web_origin
-    );
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
+            web_origin
+        );
+    }
 }
 
 #[tokio::test]
@@ -163,5 +187,67 @@ async fn household_ignores_rows_for_other_users() {
         .await
         .unwrap();
 
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn profile_uses_the_verified_identity_and_returns_only_expected_fields() {
+    let base = mock_api("dev_couples", "[]".to_owned()).await;
+    let response = reqwest::Client::new()
+        .get(base.join(&format!("v1/me?user_id={OTHER}")).unwrap())
+        .bearer_auth("verified-session")
+        .send()
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let body = response.text().await.unwrap();
+    assert!(body.contains(&format!(r#""user_id":"{USER}""#)));
+    assert!(body.contains(r#""expo_push_token":"test-token""#));
+    assert!(!body.contains("unrelated_field"));
+}
+
+#[tokio::test]
+async fn partner_lookup_requires_membership_in_the_requested_household() {
+    let rows = format!(r#"[{{"id":27,"user1_id":"{OTHER}","user2_id":"{USER}"}}]"#);
+    let base = mock_api("dev_couples", rows).await;
+    let client = reqwest::Client::new();
+    let lookup = |path: &str| {
+        client
+            .get(base.join(path).unwrap())
+            .bearer_auth("verified-session")
+            .send()
+    };
+
+    let partner = lookup(&format!("v1/household/27/partner?user_id={STRANGER}"))
+        .await
+        .unwrap();
+    assert_eq!(partner.status(), StatusCode::OK);
+    assert_eq!(partner.headers()[header::CACHE_CONTROL], "no-store");
+    assert!(
+        partner
+            .text()
+            .await
+            .unwrap()
+            .contains(&format!(r#""user_id":"{OTHER}""#))
+    );
+    // Even if the upstream sends the caller's own row, its ID must match the requested household.
+    assert_eq!(
+        lookup("v1/household/99/partner").await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+
+    let unrelated = format!(r#"[{{"id":99,"user1_id":"{OTHER}","user2_id":"{STRANGER}"}}]"#);
+    let base = mock_api("dev_couples", unrelated).await;
+    let response = client
+        .get(
+            base.join(&format!("v1/household/99/partner?user_id={OTHER}"))
+                .unwrap(),
+        )
+        .bearer_auth("verified-session")
+        .send()
+        .await
+        .unwrap();
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
