@@ -56,27 +56,27 @@ export const usePayment = () => {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: dependencies are intentionally limited
   const addPayment = useCallback(
-    async (payment: Pick<Payment, "item" | "amount" | "memo">): Promise<void> => {
+    async (payment: Pick<Payment, "item" | "amount" | "memo">): Promise<boolean> => {
       if (!payment.item || !payment.amount) {
         alert("Please enter both name and amount.");
-        return;
+        return false;
       }
 
       if (!coupleId) {
         alert("coupleId is not found");
-        return;
+        return false;
       }
       const monthly_invoice_id = await fetchMonthlyInvoiceIdByCoupleId(coupleId);
 
       if (monthly_invoice_id === undefined) {
         alert("monthly_invoice_id is not found");
-        return;
+        return false;
       }
 
       const uid = (await supabase.auth.getSession())?.data.session?.user.id;
       if (uid === undefined) {
         alert("uid is not found");
-        return;
+        return false;
       }
       try {
         const { error } = await supabase.from(payments_table).insert([
@@ -95,15 +95,17 @@ export const usePayment = () => {
         if (error) {
           console.error(error);
           alert("An error occurred. Please try again.");
-          return;
+          return false;
         }
 
-        ToastAndroid.show("投稿した", ToastAndroid.SHORT);
+        ToastAndroid?.show("投稿した", ToastAndroid.SHORT);
         resetForm();
         back();
+        return true;
       } catch (error) {
         console.error(error);
         alert("An error occurred. Please try again.");
+        return false;
       }
     },
     [back, fetchMonthlyInvoiceIdByCoupleId, coupleId],
@@ -139,20 +141,22 @@ export const usePayment = () => {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: dependencies are intentionally limited
   const updatePayment = useCallback(
-    async (id: Payment["id"], payment: Pick<Payment, "item" | "amount" | "memo">): Promise<void> => {
+    async (id: Payment["id"], payment: Pick<Payment, "item" | "amount" | "memo">): Promise<boolean> => {
       try {
-        const { error } = await supabase.from(payments_table).update(payment).match({ id });
-        if (error) {
+        const { count, error } = await supabase.from(payments_table).update(payment, { count: "exact" }).eq("id", id);
+        if (error || count !== 1) {
           console.error(error);
           alert("An error occurred. Please try again.");
-          return;
+          return false;
         }
-        ToastAndroid.show("更新した", ToastAndroid.SHORT);
+        ToastAndroid?.show("更新した", ToastAndroid.SHORT);
         resetForm();
         back();
+        return true;
       } catch (error) {
         console.error(error);
         alert("An error occurred. Please try again.");
+        return false;
       }
     },
     [back],

@@ -29,6 +29,12 @@ The default listener is `127.0.0.1:3000`. Set `HONOKA_BIND_ADDR` to change it.
   after verifying that the signed-in user belongs to the requested household.
   Both profile endpoints use the same bearer authentication as the household
   endpoint and return 404 if the requested profile is unavailable.
+- `PUT /v1/me/push-token` accepts `{"expo_push_token":"ExpoPushToken[...]"}`
+  and registers the token for the signed-in user.
+- `POST /v1/household/{couple_id}/notifications` sends a payment or subscription
+  notification to the caller's verified partner. The API builds the message and
+  reads the recipient from Supabase. It returns 204 when Expo accepts the message
+  or the partner has no usable push token.
 
 Set `EXPO_PUBLIC_HONOKA_API_URL` in the frontend environment to the API origin
 reachable by the mobile app. Use an HTTPS endpoint for remote builds. Leave it
@@ -78,3 +84,8 @@ Check `/health` at the resulting HTTPS URL, set that URL as
 `EXPO_PUBLIC_HONOKA_API_URL` in Expo preview, and verify household loading with a
 signed-in preview account. Deploy the Worker before publishing an Expo preview
 build that calls the profile and partner endpoints.
+
+Push notifications use Expo Push Service. If the Expo project enforces enhanced
+push security, set `EXPO_PUSH_ACCESS_TOKEN` on the API server or as a Wrangler
+secret. Configure `EXPO_PUBLIC_HONOKA_API_URL` for the matching API environment
+before releasing an app build that uses these notification routes.

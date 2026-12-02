@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::ApiError;
 
+#[cfg(not(target_arch = "wasm32"))]
 const UPSTREAM_TIMEOUT_MS: u32 = 10_000;
 
 #[derive(Clone)]
@@ -100,6 +101,24 @@ impl Supabase {
         })
     }
 
+    pub(crate) async fn update_push_token(
+        &self,
+        token: &str,
+        user_id: Uuid,
+        expo_push_token: &str,
+    ) -> Result<bool, ApiError> {
+        let user_id = user_id.to_string();
+        let mut url = self.users_url.clone();
+        url.query_pairs_mut()
+            .append_pair("user_id", &format!("eq.{user_id}"))
+            .append_pair("select", "user_id");
+        let body = serde_json::json!({ "expo_push_token": expo_push_token });
+        let updated: Vec<ProfileIdentity> = self
+            .request_json(url, token, "push token update", Some(body))
+            .await?;
+        Ok(updated.iter().any(|row| row.user_id == user_id))
+    }
+
     async fn couples_for_user(
         &self,
         token: &str,
@@ -120,26 +139,38 @@ impl Supabase {
         self.get_json(url, token, "household lookup").await
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     async fn get_json<T: DeserializeOwned>(
         &self,
         url: Url,
         token: &str,
         operation: &str,
     ) -> Result<T, ApiError> {
-        let response = self
-            .client
-            .get(url)
-            .bearer_auth(token)
-            .send()
-            .await
-            .map_err(|error| {
-                eprintln!(
-                    "Supabase {operation} request failed: {}",
-                    error.without_url()
-                );
-                ApiError::Upstream
-            })?;
+        self.request_json(url, token, operation, None).await
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    async fn request_json<T: DeserializeOwned>(
+        &self,
+        url: Url,
+        token: &str,
+        operation: &str,
+        patch: Option<serde_json::Value>,
+    ) -> Result<T, ApiError> {
+        let request = match patch {
+            Some(body) => self
+                .client
+                .patch(url)
+                .header("prefer", "return=representation")
+                .json(&body),
+            None => self.client.get(url),
+        };
+        let response = request.bearer_auth(token).send().await.map_err(|error| {
+            eprintln!(
+                "Supabase {operation} request failed: {}",
+                error.without_url()
+            );
+            ApiError::Upstream
+        })?;
         check_status(response.status(), operation)?;
 
         response.json().await.map_err(|error| {
@@ -152,15 +183,14 @@ impl Supabase {
     }
 
     #[cfg(target_arch = "wasm32")]
-    async fn get_json<T: DeserializeOwned>(
+    async fn request_json<T: DeserializeOwned>(
         &self,
         url: Url,
         token: &str,
         operation: &str,
+        patch: Option<serde_json::Value>,
     ) -> Result<T, ApiError> {
-        use worker::{
-            AbortSignal, Fetch, Headers, Request, RequestInit, RequestRedirect, send::SendFuture,
-        };
+        use worker::{Headers, Method, send::SendFuture};
 
         // Worker's Fetch futures stay on the isolate thread, while Axum requires Send handlers.
         SendFuture::new(async {
@@ -178,14 +208,19 @@ impl Supabase {
             headers
                 .set("Authorization", &format!("Bearer {token}"))
                 .map_err(failed)?;
-            let mut init = RequestInit::new();
-            init.with_headers(headers)
-                .with_redirect(RequestRedirect::Manual);
-            let request = Request::new_with_init(url.as_str(), &init).map_err(failed)?;
-            let timeout =
-                AbortSignal::from(web_sys::AbortSignal::timeout_with_u32(UPSTREAM_TIMEOUT_MS));
-            let mut response = Fetch::Request(request)
-                .send_with_signal(&timeout)
+            let (method, body) = match patch {
+                Some(body) => {
+                    headers
+                        .set("prefer", "return=representation")
+                        .map_err(failed)?;
+                    headers
+                        .set("content-type", "application/json")
+                        .map_err(failed)?;
+                    (Method::Patch, Some(body.to_string()))
+                }
+                None => (Method::Get, None),
+            };
+            let mut response = crate::worker_http::send(url.as_str(), method, headers, body)
                 .await
                 .map_err(failed)?;
             let status =
@@ -244,8 +279,13 @@ pub(crate) struct Profile {
     id: i64,
     user_id: String,
     created_at: String,
-    name: String,
-    expo_push_token: String,
+    pub(crate) name: String,
+    pub(crate) expo_push_token: String,
+}
+
+#[derive(Deserialize)]
+struct ProfileIdentity {
+    user_id: String,
 }
 
 fn unique_couple_id<'a>(mut matches: impl Iterator<Item = &'a Couple>) -> Option<i64> {

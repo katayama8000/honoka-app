@@ -1,19 +1,23 @@
+mod push;
 mod supabase;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
 #[cfg(target_arch = "wasm32")]
 mod worker_entry;
+#[cfg(target_arch = "wasm32")]
+mod worker_http;
 
 use std::error::Error;
 
 use axum::{
-    Json, Router,
-    extract::{Path, State},
+    Extension, Json, Router,
+    extract::{DefaultBodyLimit, Path, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post, put},
 };
-use serde::Serialize;
+use push::{Notification, PushSender, is_push_token};
+use serde::{Deserialize, Serialize};
 use supabase::Supabase;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use url::Url;
@@ -24,6 +28,7 @@ pub fn configured_app(
     supabase_url: &str,
     publishable_key: &str,
     web_origin: Option<&str>,
+    push_access_token: Option<String>,
 ) -> Result<Router, Box<dyn Error>> {
     let (couples_table, users_table) = match environment {
         "production" => ("couples", "users"),
@@ -42,7 +47,11 @@ pub fn configured_app(
         return Err("SUPABASE_URL must be the HTTPS origin of the Supabase project".into());
     }
     let supabase = Supabase::new(url, publishable_key, couples_table, users_table)?;
-    Ok(app(supabase, web_origin.map(parse_web_origin).transpose()?))
+    Ok(app(
+        supabase,
+        web_origin.map(parse_web_origin).transpose()?,
+        PushSender::new(push_access_token),
+    ))
 }
 
 fn parse_web_origin(value: &str) -> Result<HeaderValue, Box<dyn Error>> {
@@ -60,17 +69,26 @@ fn parse_web_origin(value: &str) -> Result<HeaderValue, Box<dyn Error>> {
     Ok(HeaderValue::from_str(&url.origin().ascii_serialization())?)
 }
 
-fn app(supabase: Supabase, web_origin: Option<HeaderValue>) -> Router {
+fn app(supabase: Supabase, web_origin: Option<HeaderValue>, push: PushSender) -> Router {
     let protected = Router::new()
         .route("/v1/me", get(get_profile))
         .route("/v1/household", get(get_household))
-        .route("/v1/household/{couple_id}/partner", get(get_partner));
+        .route("/v1/household/{couple_id}/partner", get(get_partner))
+        .route(
+            "/v1/me/push-token",
+            put(register_push_token).layer(DefaultBodyLimit::max(4096)),
+        )
+        .route(
+            "/v1/household/{couple_id}/notifications",
+            post(send_notification).layer(DefaultBodyLimit::max(4096)),
+        )
+        .layer(Extension(push));
     let protected = match web_origin {
         Some(origin) => protected.layer(
             CorsLayer::new()
                 .allow_origin(AllowOrigin::list([origin]))
-                .allow_methods([Method::GET])
-                .allow_headers([header::AUTHORIZATION]),
+                .allow_methods([Method::GET, Method::PUT, Method::POST])
+                .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]),
         ),
         None => protected,
     };
@@ -120,6 +138,56 @@ async fn get_partner(
     Ok(private_json(partner))
 }
 
+#[derive(Deserialize)]
+struct PushToken {
+    expo_push_token: String,
+}
+
+async fn register_push_token(
+    State(supabase): State<Supabase>,
+    headers: HeaderMap,
+    Json(body): Json<PushToken>,
+) -> Result<StatusCode, ApiError> {
+    let (token, user_id) = authenticated_session(&supabase, &headers).await?;
+    if !is_push_token(&body.expo_push_token) {
+        return Err(ApiError::InvalidPushRequest);
+    }
+    if !supabase
+        .update_push_token(token, user_id, &body.expo_push_token)
+        .await?
+    {
+        return Err(ApiError::ProfileNotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn send_notification(
+    State(supabase): State<Supabase>,
+    Extension(push): Extension<PushSender>,
+    Path(couple_id): Path<i64>,
+    headers: HeaderMap,
+    Json(notification): Json<Notification>,
+) -> Result<StatusCode, ApiError> {
+    let (token, user_id) = authenticated_session(&supabase, &headers).await?;
+    let partner_id = supabase
+        .partner_id(token, user_id, couple_id)
+        .await?
+        .ok_or(ApiError::HouseholdNotFound)?;
+    let sender = supabase
+        .profile(token, user_id)
+        .await?
+        .ok_or(ApiError::ProfileNotFound)?;
+    let (title, body) = notification.message(&sender.name)?;
+    let partner = supabase
+        .profile(token, partner_id)
+        .await?
+        .ok_or(ApiError::ProfileNotFound)?;
+    if is_push_token(&partner.expo_push_token) {
+        push.send(&partner.expo_push_token, title, body).await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn authenticated_session<'a>(
     supabase: &Supabase,
     headers: &'a HeaderMap,
@@ -157,6 +225,8 @@ enum ApiError {
     Unauthorized,
     HouseholdNotFound,
     ProfileNotFound,
+    InvalidPushRequest,
+    PushUnavailable,
     Upstream,
 }
 
@@ -166,6 +236,8 @@ impl IntoResponse for ApiError {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "authentication_required"),
             Self::HouseholdNotFound => (StatusCode::NOT_FOUND, "household_not_found"),
             Self::ProfileNotFound => (StatusCode::NOT_FOUND, "profile_not_found"),
+            Self::InvalidPushRequest => (StatusCode::BAD_REQUEST, "invalid_push_request"),
+            Self::PushUnavailable => (StatusCode::BAD_GATEWAY, "expo_push_unavailable"),
             Self::Upstream => (StatusCode::BAD_GATEWAY, "supabase_unavailable"),
         };
         let mut response = (

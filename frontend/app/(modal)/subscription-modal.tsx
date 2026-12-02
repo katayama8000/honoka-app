@@ -16,7 +16,6 @@ import {
 import DatePicker from "react-native-date-picker";
 import { Colors } from "@/constants/Colors";
 import { useSubscription } from "@/hooks/useSubscription";
-import { useUser } from "@/hooks/useUser";
 import { coupleIdAtom } from "@/state/couple.state";
 import { userAtom } from "@/state/user.state";
 import { defaultFontSize, defaultFontWeight, defaultShadowColor } from "@/style/defaultStyle";
@@ -39,7 +38,6 @@ const SubscriptionFormScreen: FC = () => {
   }>();
 
   const { addSubscriptionWithData, updateSubscription, isLoading, subscriptions } = useSubscription();
-  const { fetchPartner } = useUser();
   const [couple_id] = useAtom(coupleIdAtom);
   const [user] = useAtom(userAtom);
 
@@ -119,54 +117,33 @@ const SubscriptionFormScreen: FC = () => {
     if (couple_id === null || user === null) return;
 
     try {
-      const partner = await fetchPartner(couple_id, user.user_id);
-      if (partner === undefined) return;
-
       if (mode === "edit" && subscriptionId) {
-        await updateSubscription(subscriptionId, {
+        const saved = await updateSubscription(subscriptionId, {
           service_name: formData.serviceName,
           monthly_amount: formData.monthlyAmount,
           billing_cycle: formData.billingCycle,
           next_billing_date: formData.nextBillingDate,
         });
 
-        await pushNotificationClient.sendSubscriptionNotification(
-          partner.expo_push_token,
-          user.name,
-          formData.serviceName,
-          "更新",
-        );
+        if (!saved) return;
+        await pushNotificationClient.sendSubscriptionNotification(couple_id, formData.serviceName, "updated");
       } else {
-        await addSubscriptionWithData({
+        const saved = await addSubscriptionWithData({
           service_name: formData.serviceName,
           monthly_amount: formData.monthlyAmount,
           billing_cycle: formData.billingCycle,
           next_billing_date: formData.nextBillingDate,
         });
 
-        await pushNotificationClient.sendSubscriptionNotification(
-          partner.expo_push_token,
-          user.name,
-          formData.serviceName,
-          "追加",
-        );
+        if (!saved) return;
+        await pushNotificationClient.sendSubscriptionNotification(couple_id, formData.serviceName, "added");
       }
       back();
     } catch (error) {
       console.error("Error submitting form:", error);
       Alert.alert("エラー", "処理中にエラーが発生しました。もう一度お試しください。");
     }
-  }, [
-    formData,
-    mode,
-    subscriptionId,
-    updateSubscription,
-    addSubscriptionWithData,
-    back,
-    couple_id,
-    user,
-    fetchPartner,
-  ]);
+  }, [formData, mode, subscriptionId, updateSubscription, addSubscriptionWithData, back, couple_id, user]);
 
   const handleDateChange = useCallback((date: Date) => {
     setFormData((prev) => ({ ...prev, nextBillingDate: dayjs(date).format("YYYY-MM-DD") }));

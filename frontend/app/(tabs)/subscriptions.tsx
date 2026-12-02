@@ -59,23 +59,18 @@ const SubscriptionsScreen: FC = () => {
         if (!subscription) return;
 
         // サブスクリプションを削除
-        await deleteSubscription(subscriptionId);
+        const deleted = await deleteSubscription(subscriptionId);
 
         // パートナーに通知を送信
-        if (partner?.expo_push_token && currentUser?.name) {
-          await pushNotificationClient.sendSubscriptionNotification(
-            partner.expo_push_token,
-            currentUser.name,
-            subscription.service_name,
-            "削除",
-          );
+        if (deleted && coupleId !== null) {
+          await pushNotificationClient.sendSubscriptionNotification(coupleId, subscription.service_name, "deleted");
         }
       } catch (error) {
         console.error("Error deleting subscription:", error);
         Alert.alert("エラー", "削除中にエラーが発生しました。");
       }
     },
-    [deleteSubscription, subscriptions, partner?.expo_push_token, currentUser?.name],
+    [deleteSubscription, subscriptions, coupleId],
   );
 
   const renderSubscription = useCallback(
