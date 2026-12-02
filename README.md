@@ -4,7 +4,7 @@ Honoka is a household finance app for shared payments, monthly invoice
 settlement, and subscriptions. It was originally named HouseHold Account Book
 and was built for Honoka and our cats, Moufu and Ikura.
 
-[Production web app](https://household-account-book.expo.app/) (currently unavailable).
+[Open the production web app](https://household-account-book.expo.app/).
 
 ## Architecture
 
