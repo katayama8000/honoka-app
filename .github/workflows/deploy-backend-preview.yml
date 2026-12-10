@@ -48,5 +48,5 @@ jobs:
       - name: Check the preview endpoint
         run: |
           response=$(curl --fail --silent --show-error --max-time 10 --retry 6 --retry-all-errors --retry-delay 3 \
-            https://honoka-api-preview.tattu-0310.workers.dev/health)
+            https://honoka-api-preview.katayama8000.workers.dev/health)
           test "$response" = 'ok'

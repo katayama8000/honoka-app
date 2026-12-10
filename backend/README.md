@@ -136,7 +136,7 @@ before releasing an app build that uses these notification routes.
 
 **Deploy Rust API production** is dispatched manually from `main`. It runs the
 Rust tests, deploys `honoka-api` with `HONOKA_ENV=production`, and checks
-`https://honoka-api.tattu-0310.workers.dev/health` for an `ok` response.
+`https://honoka-api.katayama8000.workers.dev/health` for an `ok` response.
 Production deploys are serialized and preserve the Worker's existing bindings.
 
 1. In GitHub repository settings, use the `production` environment with
