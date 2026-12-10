@@ -25,7 +25,7 @@ jobs:
       APP_ENV: production
       EXPO_PUBLIC_APP_ENV: production
       EXPO_PUBLIC_ENV: production
-      EXPO_PUBLIC_HONOKA_API_URL: https://honoka-api.tattu-0310.workers.dev
+      EXPO_PUBLIC_HONOKA_API_URL: https://honoka-api.katayama8000.workers.dev
     steps:
       - uses: actions/checkout@v7
         with:
