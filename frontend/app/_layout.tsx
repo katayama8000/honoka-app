@@ -1,11 +1,11 @@
-import { DefaultTheme, ThemeProvider } from "expo-router/react-navigation";
 import { useFonts } from "expo-font";
-import { Slot, Stack, useRouter } from "expo-router";
+import { Stack } from "expo-router";
+import { DefaultTheme, ThemeProvider } from "expo-router/react-navigation";
 import { hideAsync, preventAutoHideAsync } from "expo-splash-screen";
 import { supabase } from "@/lib/supabase";
 import "react-native-reanimated";
-import { useSetAtom } from "jotai";
-import { useEffect, useRef, useState } from "react";
+import { useAtom } from "jotai";
+import { useEffect, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useUser } from "@/hooks/useUser";
@@ -15,85 +15,55 @@ preventAutoHideAsync();
 
 export default function RootLayout() {
   const { fetchUser } = useUser();
-  const setUser = useSetAtom(userAtom);
-  const loggedIn = useRef(false);
-  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
+  const [user, setUser] = useAtom(userAtom);
+  const [sessionUserId, setSessionUserId] = useState<string | null>(null);
   const [isInitialized, setIsInitialized] = useState<boolean>(false);
-  const router = useRouter();
+  const isLoggedIn = user !== null && user.user_id === sessionUserId;
 
   const [loaded] = useFonts({
     SpaceMono: require("../assets/fonts/SpaceMono-Regular.ttf"),
   });
 
   useEffect(() => {
-    if (loaded) hideAsync();
-  }, [loaded]);
+    if (loaded && isInitialized) hideAsync();
+  }, [loaded, isInitialized]);
 
-  // 認証状態の初期化を統合
   useEffect(() => {
-    const updateLogin = (value: boolean) => {
-      loggedIn.current = value;
-      setIsLoggedIn(value);
-    };
+    const initialization = new AbortController();
     const initializeAuth = async () => {
       try {
         const { data, error } = await supabase.auth.getSession();
-
-        if (error || !data?.session?.user) {
-          updateLogin(false);
-          setIsInitialized(true);
-          return;
-        }
-
-        const uid = data.session.user.id;
-
-        // ユーザー情報を取得
-        const user = await fetchUser(uid);
-        if (!user) {
-          updateLogin(false);
-          setIsInitialized(true);
-          return;
-        }
-
-        setUser(user);
-        updateLogin(true);
-        setIsInitialized(true);
-        // 認証済みの場合は明示的に遷移しない（Stack.Protectedに任せる）
+        if (error) throw error;
+        if (!data.session || initialization.signal.aborted) return;
+        const profile = await fetchUser(data.session.user.id);
+        if (profile && !initialization.signal.aborted) setUser(profile);
       } catch (error) {
         console.error("Authentication initialization error:", error);
-        updateLogin(false);
-        setIsInitialized(true);
+      } finally {
+        if (!initialization.signal.aborted) setIsInitialized(true);
       }
     };
 
-    initializeAuth();
-
-    // 認証状態の変更を監視
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
-      switch (event) {
-        case "SIGNED_IN":
-          if (session?.user) {
-            const wasLoggedIn = loggedIn.current;
-            updateLogin(true);
-            if (!wasLoggedIn) {
-              router.replace("/(tabs)");
-            }
-          }
-          break;
-        case "SIGNED_OUT":
-          updateLogin(false);
-          router.replace("/(auth)/sign-in");
-          break;
+      setSessionUserId(session?.user.id ?? null);
+      if (event === "SIGNED_OUT") {
+        initialization.abort();
+        setUser(null);
+        setIsInitialized(true);
       }
     });
 
-    return () => subscription.unsubscribe();
-  }, [fetchUser, router, setUser]);
+    initializeAuth();
 
-  // フォントがロードされていない、または認証状態が初期化されていない場合はスプラッシュスクリーンを表示
-  if (!loaded || !isInitialized) return <Slot />;
+    return () => {
+      initialization.abort();
+      subscription.unsubscribe();
+    };
+  }, [fetchUser, setUser]);
+
+  if (!loaded || !isInitialized) return null;
 
   return (
     <ThemeProvider value={DefaultTheme}>

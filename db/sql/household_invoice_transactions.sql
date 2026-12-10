@@ -1,6 +1,30 @@
 -- Apply before deploying the API routes for payments and invoices.
 begin;
 
+create table if not exists public.honoka_recurring_payment_owners (
+  preview boolean not null,
+  household_id bigint not null,
+  rent_payer_member smallint not null check (rent_payer_member in (1, 2)),
+  primary key (preview, household_id)
+);
+
+alter table public.honoka_recurring_payment_owners enable row level security;
+revoke all on public.honoka_recurring_payment_owners from public, anon, authenticated;
+
+-- Preserve the payer assignments for the household previously identified by its member UUIDs.
+with legacy(rent_payer, fuel_payer) as (
+  values ('0f0ba5d1-9c4e-4d97-96f1-8e6645cb5497', '9b776e5e-0c4c-432b-beaa-b77f12e0e5f8')
+), households as (
+  select false as preview, id, user1_id, user2_id from public.couples
+  union all
+  select true as preview, id, user1_id, user2_id from public.dev_couples
+)
+insert into public.honoka_recurring_payment_owners (preview, household_id, rent_payer_member)
+select preview, id, case when user1_id = rent_payer then 1 else 2 end
+from households cross join legacy
+where (user1_id, user2_id) in ((rent_payer, fuel_payer), (fuel_payer, rent_payer))
+on conflict (preview, household_id) do nothing;
+
 create or replace function public.honoka_add_payment(
   p_preview boolean,
   p_household bigint,
@@ -73,9 +97,8 @@ declare
   next_period date;
   active_invoices bigint[];
   successor jsonb;
-  rent_owner constant uuid := '0f0ba5d1-9c4e-4d97-96f1-8e6645cb5497';
-  fuel_owner constant uuid := '9b776e5e-0c4c-432b-beaa-b77f12e0e5f8';
-  recurring_household boolean;
+  rent_owner uuid;
+  fuel_owner uuid;
 begin
   if caller is null then
     raise insufficient_privilege;
@@ -85,11 +108,14 @@ begin
   end if;
 
   execute format(
-    'select id, ($2 in (user1_id, user2_id) and $3 in (user1_id, user2_id))
-       from public.%I where id = $1 and ($4 in (user1_id, user2_id)) for update',
+    'select c.id,
+       (case r.rent_payer_member when 1 then c.user1_id when 2 then c.user2_id end)::uuid,
+       (case r.rent_payer_member when 1 then c.user2_id when 2 then c.user1_id end)::uuid
+     from public.%I c
+     left join public.honoka_recurring_payment_owners r on r.household_id = c.id and r.preview = $3
+     where c.id = $1 and $2 in (c.user1_id, c.user2_id) for update of c',
     prefix || 'couples'
-  ) into household_id, recurring_household
-    using p_household, rent_owner::text, fuel_owner::text, caller::text;
+  ) into household_id, rent_owner, fuel_owner using p_household, caller::text, p_preview;
   if household_id is null then
     raise insufficient_privilege;
   end if;
@@ -135,8 +161,7 @@ begin
     prefix || 'monthly_invoices'
   ) into successor using household_id, extract(month from next_period), extract(year from next_period);
 
-  -- These fixed payments belong only to the household that previously received them.
-  if recurring_household then
+  if rent_owner is not null then
     execute format(
       'insert into public.%I
         (monthly_invoice_id, item, amount, memo, owner_id, created_at, updated_at)

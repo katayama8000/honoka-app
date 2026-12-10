@@ -54,10 +54,22 @@ to the Supabase project before deploying these routes. It adds authenticated RPC
 both the preview and production table sets. Deploy and check the API before
 publishing an Expo build that uses the routes.
 
+Reapply the migration on existing databases to move recurring payment ownership
+into `honoka_recurring_payment_owners`. It preserves the existing household's
+assignments in both environments. The rent payer is stored as member 1 or 2 of
+the household, and the other member pays for fuel.
+
 Set `EXPO_PUBLIC_HONOKA_API_URL` to the API origin reachable from the Expo app. Use
 HTTPS for remote builds. Match the API's `HONOKA_ENV` to Expo's
 `EXPO_PUBLIC_APP_ENV` so the app and API use the same tables. Expo still uses
 Supabase Auth for sign-in and session refresh.
+
+If sign-in succeeds but `GET /v1/me` returns `profile_not_found`, compare the
+account UUID from Supabase Authentication with `users.user_id` in production or
+`dev_users.user_id` in development and preview. Confirm that exactly one matching
+profile is visible to that session. If an account was recreated, verify that both
+UUIDs belong to the same person before repairing the profile, household membership
+and payment or subscription ownership together.
 
 For local Expo Web testing, start the API with `HONOKA_WEB_ORIGIN=http://localhost:8081`
 and set `EXPO_PUBLIC_HONOKA_API_URL=http://127.0.0.1:3000` in `frontend/.env`.

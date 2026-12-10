@@ -4,13 +4,11 @@ import type { Couple, User as TUser } from "@/types/Row";
 
 export const useUser = () => {
   const fetchUser = useCallback(async (userId: TUser["user_id"]) => {
-    try {
-      const profile = await fetchOwnProfile(requireHonokaApiUrl());
-      return profile?.user_id === userId ? profile : undefined;
-    } catch (error) {
-      console.error("Error loading the profile:", error);
-      return undefined;
+    const profile = await fetchOwnProfile(requireHonokaApiUrl());
+    if (profile && profile.user_id !== userId) {
+      throw new Error("ログイン中のアカウントとプロフィールが一致しません。");
     }
+    return profile;
   }, []);
 
   const updateExpoPushToken = async (expoPushToken: string) => {
