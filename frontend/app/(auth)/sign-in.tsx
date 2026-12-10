@@ -1,6 +1,6 @@
 import Ionicons from "@react-native-vector-icons/ionicons";
-import { useNavigation, useRouter } from "expo-router";
-import { useAtom } from "jotai";
+import { useNavigation } from "expo-router";
+import { useSetAtom } from "jotai";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -27,8 +27,7 @@ const SignInScreen = () => {
   const [loading, setLoading] = useState<boolean>(false);
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const { setOptions } = useNavigation();
-  const { push } = useRouter();
-  const [_, setUser] = useAtom(userAtom);
+  const setUser = useSetAtom(userAtom);
   const { fetchUser, updateExpoPushToken } = useUser();
   const { registerForPushNotificationsAsync } = usePushNotification();
 
@@ -43,32 +42,33 @@ const SignInScreen = () => {
       setLoading(true);
 
       const { data, error } = await supabase.auth.signInWithPassword({
-        email,
+        email: email.trim(),
         password,
       });
 
-      if (error || !data?.user) {
-        throw new Error(error?.message || "ユーザーが見つかりませんでした");
+      if (error || !data.user || !data.session) {
+        throw new Error(error?.message || "ログインできませんでした。");
       }
 
       const user = await fetchUser(data.user.id);
       if (!user) {
-        throw new Error("ユーザーが見つかりませんでした");
+        throw new Error("ログインできましたが、このアカウントに紐づくプロフィールが見つかりません。");
       }
 
       setUser(user);
 
       if (Platform.OS !== "web") {
-        const token = await registerForPushNotificationsAsync();
-        if (token) {
-          await updateExpoPushToken(token);
+        try {
+          const token = await registerForPushNotificationsAsync();
+          if (token) await updateExpoPushToken(token);
+        } catch (error) {
+          console.error("Failed to register for push notifications", error);
         }
       }
 
       if (Platform.OS === "android") {
         ToastAndroid.show("ログインした", ToastAndroid.SHORT);
       }
-      push({ pathname: "/" });
     } catch (err) {
       if (err instanceof Error) {
         alert(err.message);
