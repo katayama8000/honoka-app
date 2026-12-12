@@ -22,7 +22,7 @@
     "@expo/metro-runtime": "~57.0.19",
     "@expo/ui": "~57.0.26",
     "@react-native-vector-icons/ant-design": "^13.1.2",
-    "@react-native-vector-icons/ionicons": "^13.1.2",
+    "@react-native-vector-icons/ionicons": "^14.0.0",
     "@react-native-vector-icons/material-icons": "^14.0.0",
     "@supabase/supabase-js": "^2.89.0",
     "dayjs": "^1.11.13",
