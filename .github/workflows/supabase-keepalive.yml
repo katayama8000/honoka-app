@@ -1,0 +1,46 @@
+name: Supabase keepalive
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  schedule:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      due: ${{ steps.interval.outputs.due }}
+    steps:
+      - id: interval
+        name: Check six-day interval
+        run: |
+          # Day-of-month cron steps restart each month. Count UTC days instead.
+          start=$(date -u -d '2026-12-23' +%s)
+          days=$(( ($(date -u +%s) - start) / 86400 ))
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || (( days % 6 == 0 )); then
+            echo "due=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  ping:
+    needs: schedule
+    if: needs.schedule.outputs.due == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: production
+    steps:
+      - name: Query Supabase without returning household data
+        env:
+          SUPABASE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_KEY }}
+        run: |
+          : "${SUPABASE_KEY:?Missing production EXPO_PUBLIC_SUPABASE_KEY}"
+          status=$(curl --head --fail --silent --show-error --output /dev/null \
+            --write-out '%{http_code}' --connect-timeout 5 --max-time 20 \
+            --retry 3 --retry-delay 5 --retry-connrefused \
+            --header "apikey: $SUPABASE_KEY" \
+            'https://jqovxmsueffhddmyqcew.supabase.co/rest/v1/couples?select=id&limit=1')
+          echo "Supabase returned HTTP $status"
+          [[ "$status" == 2?? ]]
