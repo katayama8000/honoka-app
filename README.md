@@ -62,14 +62,13 @@ from `backend/` for the API.
 
 ## Supabase keepalive
 
-[Supabase keepalive](.github/workflows/supabase-keepalive.yml) checks the
-calendar daily at 02:17 UTC (11:17 JST). Every six days from 2026-12-23 it
-sends a read-only HEAD request to the Supabase Data API using the existing
-production `EXPO_PUBLIC_SUPABASE_KEY`. No row data is returned. To check
-connectivity immediately, run the workflow manually on `main`.
+[Supabase keepalive](.github/workflows/supabase-keepalive.yml) runs daily at
+02:17 UTC (11:17 JST). It sends a read-only HEAD request to the Supabase Data
+API using the existing production `EXPO_PUBLIC_SUPABASE_KEY`. No row data is
+returned. To check connectivity immediately, run the workflow manually on `main`.
 
 [Supabase](https://supabase.com/docs/guides/platform/free-project-pausing)
-assesses database activity over seven days. A single request every six days
-may be insufficient. [GitHub](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+assesses database activity over seven days, and one request a day may still be
+too little. [GitHub](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 also disables scheduled workflows after 60 days without repository activity
 in public repositories.

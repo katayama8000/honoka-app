@@ -1,6 +1,7 @@
 name: Supabase keepalive
 
 on:
+  # Free projects pause after a week without activity, so leave room for failed runs.
   schedule:
     - cron: '17 2 * * *'
   workflow_dispatch:
@@ -8,26 +9,8 @@ on:
 permissions: {}
 
 jobs:
-  schedule:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    outputs:
-      due: ${{ steps.interval.outputs.due }}
-    steps:
-      - id: interval
-        name: Check six-day interval
-        run: |
-          # Day-of-month cron steps restart each month. Count UTC days instead.
-          start=$(date -u -d '2026-12-23' +%s)
-          days=$(( ($(date -u +%s) - start) / 86400 ))
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || (( days % 6 == 0 )); then
-            echo "due=true" >> "$GITHUB_OUTPUT"
-          fi
-
   ping:
-    needs: schedule
-    if: needs.schedule.outputs.due == 'true'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     environment: production
