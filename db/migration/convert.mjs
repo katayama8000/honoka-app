@@ -42,6 +42,8 @@ const columns = {
 };
 
 const literal = (value, name) => {
+  // Development timestamps have a UTC offset and production ones do not. The app expects none.
+  if (name.endsWith("_at") && typeof value === "string") value = value.replace(/\+00:00$/, "");
   if (value === null) return "NULL";
   if (typeof value === "boolean") return value ? "1" : "0";
   if (Number.isSafeInteger(value)) return String(value);
