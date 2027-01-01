@@ -14,5 +14,7 @@ database_id = "02f951a7-b10b-482c-a767-744b18cd40e0"
 [env.production]
 name = "honoka-api"
 
-# Production has no database yet: its [[env.production.d1_databases]] is added at the switch from
-# Supabase (#440). Until then its deployment stops at the migrations, before replacing the Worker.
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "honoka-production"
+database_id = "54585aea-3196-4266-bfc8-74ea9637b46c"
