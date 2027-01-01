@@ -14,7 +14,6 @@ and was built for Honoka and our cats, Moufu and Ikura.
   Cloudflare Workers. It keeps household data in Cloudflare D1, including the
   transaction that closes an invoice and creates its successor, and sends
   notifications through Expo Push Service.
-- [`db/sql/`](db/sql/) contains the SQL of the former Supabase database.
 
 ## Local development
 
@@ -58,16 +57,3 @@ from `backend/` for the API.
   `preview` or `production` profile and your platform. For an Android preview
   from the CLI, run `eas build --profile preview --platform android` from
   `frontend/`.
-
-## Supabase keepalive
-
-[Supabase keepalive](.github/workflows/supabase-keepalive.yml) runs daily at
-02:17 UTC (11:17 JST). It sends a read-only HEAD request to the Supabase Data
-API using the existing production `EXPO_PUBLIC_SUPABASE_KEY`. No row data is
-returned. To check connectivity immediately, run the workflow manually on `main`.
-
-[Supabase](https://supabase.com/docs/guides/platform/free-project-pausing)
-assesses database activity over seven days, and one request a day may still be
-too little. [GitHub](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
-also disables scheduled workflows after 60 days without repository activity
-in public repositories.
