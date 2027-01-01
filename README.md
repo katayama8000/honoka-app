@@ -11,10 +11,10 @@ and was built for Honoka and our cats, Moufu and Ikura.
 - [`frontend/`](frontend/) is the Expo React Native app for Android, iOS, and
   web. It uses Supabase Auth to sign in and passes the session token to the API.
 - [`backend/`](backend/) is the Rust API, built with Axum and deployed to
-  Cloudflare Workers. It handles household data, uses the caller's Supabase
-  session for database access, and sends notifications through Expo Push Service.
-- [`db/sql/`](db/sql/) contains SQL for the Supabase database, including the
-  transaction that closes an invoice and creates its successor.
+  Cloudflare Workers. It keeps household data in Cloudflare D1, including the
+  transaction that closes an invoice and creates its successor, and sends
+  notifications through Expo Push Service.
+- [`db/sql/`](db/sql/) contains the SQL of the former Supabase database.
 
 ## Local development
 
@@ -36,9 +36,8 @@ use the development machine’s network address and set `HONOKA_BIND_ADDR` on
 the API to listen on that interface. For web, run `pnpm web` and set
 `HONOKA_WEB_ORIGIN` on the API to the origin Expo serves.
 
-Development and preview use the development tables. Production uses the
-production tables. Keep Expo's `EXPO_PUBLIC_APP_ENV` and the API's `HONOKA_ENV`
-set to the corresponding environment.
+The preview and production APIs each have their own database. The API URL decides
+which one the app uses.
 
 ## Checks and releases
 

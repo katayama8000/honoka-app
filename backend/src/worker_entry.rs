@@ -2,7 +2,7 @@ use axum::{Router, body::Body, http::StatusCode, response::IntoResponse};
 use tower::ServiceExt;
 use worker::{Context, Env, HttpRequest, event};
 
-use crate::configured_app;
+use crate::{Database, configured_app};
 
 #[event(fetch)]
 async fn fetch(
@@ -20,7 +20,6 @@ async fn fetch(
 }
 
 fn worker_app(env: &Env) -> Result<Router, Box<dyn std::error::Error>> {
-    let environment = env.var("HONOKA_ENV")?.to_string();
     let supabase_url = env.secret("SUPABASE_URL")?.to_string();
     let publishable_key = env.secret("SUPABASE_PUBLISHABLE_KEY")?.to_string();
     let web_origin = env
@@ -29,7 +28,7 @@ fn worker_app(env: &Env) -> Result<Router, Box<dyn std::error::Error>> {
         .map(|value| value.to_string());
 
     configured_app(
-        &environment,
+        Database::new(env.d1("DB")?),
         &supabase_url,
         &publishable_key,
         web_origin.as_deref(),

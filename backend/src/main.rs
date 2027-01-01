@@ -12,7 +12,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Err(error) => return Err(error.into()),
     };
     let app = honoka_api::configured_app(
-        &env::var("HONOKA_ENV").unwrap_or_else(|_| "development".to_owned()),
+        honoka_api::Database::open(
+            &env::var("HONOKA_DATABASE_PATH").unwrap_or_else(|_| "honoka.sqlite3".to_owned()),
+        )?,
         &env::var("SUPABASE_URL")?,
         &env::var("SUPABASE_PUBLISHABLE_KEY")?,
         web_origin.as_deref(),
