@@ -2,15 +2,5 @@
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "printWidth": 120,
   "sortPackageJson": false,
-  "ignorePatterns": [
-    ".expo/",
-    "dist/",
-    "build/",
-    "android/",
-    "ios/",
-    "modules/",
-    "types/supabase.ts",
-    ".eas/",
-    "pnpm-lock.yaml"
-  ]
+  "ignorePatterns": [".expo/", "dist/", "build/", "android/", "ios/", "modules/", ".eas/", "pnpm-lock.yaml"]
 }

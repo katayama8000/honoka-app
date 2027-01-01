@@ -1,6 +1,7 @@
 use axum::{
+    Json,
     http::{HeaderMap, StatusCode, header},
-    routing::get,
+    routing::post,
 };
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -29,15 +30,20 @@ impl TestApi {
     /// belongs to STRANGER. The session of each user is their ID.
     async fn start() -> Self {
         let auth = serve(axum::Router::new().route(
-            "/auth/v1/user",
-            get(|headers: HeaderMap| async move {
-                assert_eq!(headers["apikey"], "test-public-key");
-                let session = headers[header::AUTHORIZATION].to_str().unwrap();
-                match session.strip_prefix("Bearer ").unwrap() {
-                    user @ (USER | OTHER | STRANGER) => {
-                        (StatusCode::OK, json!({"id": user}).to_string())
+            "/v1/accounts:lookup",
+            post(|headers: HeaderMap, Json(body): Json<Value>| async move {
+                assert_eq!(headers["x-goog-api-key"], "test-api-key");
+                let failed = |message: &str| {
+                    let body = json!({"error": {"code": 400, "message": message}});
+                    (StatusCode::BAD_REQUEST, Json(body))
+                };
+                match body["idToken"].as_str().unwrap() {
+                    user @ (USER | OTHER | STRANGER | "FirebaseGeneratedId") => {
+                        (StatusCode::OK, Json(json!({"users": [{"localId": user}]})))
                     }
-                    _ => (StatusCode::UNAUTHORIZED, String::new()),
+                    "expired-session" => failed("TOKEN_EXPIRED"),
+                    "wrong-api-key" => failed("API key not valid. Please pass a valid API key."),
+                    _ => failed("INVALID_ID_TOKEN"),
                 }
             }),
         ))
@@ -46,7 +52,7 @@ impl TestApi {
         let api = Self {
             base: serve(app(
                 Api {
-                    auth: Auth::new(auth, "test-public-key").unwrap(),
+                    auth: Auth::new(&auth, "test-api-key").unwrap(),
                     database: database.clone(),
                 },
                 None,
@@ -138,8 +144,8 @@ async fn protected_routes_allow_only_the_configured_web_origin() {
     let base = serve(app(
         Api {
             auth: Auth::new(
-                "https://example.invalid/".parse().unwrap(),
-                "test-public-key",
+                &reqwest::Url::parse("https://example.invalid/").unwrap(),
+                "test-api-key",
             )
             .unwrap(),
             database: Database::open(":memory:").unwrap(),
@@ -207,13 +213,22 @@ async fn sessions_are_required_outside_the_health_check() {
         let url = api.base.join(path).unwrap();
         for request in [
             api.client.get(url.clone()),
-            api.client.get(url).bearer_auth("invalid-session"),
+            api.client.get(url.clone()).bearer_auth("invalid-session"),
+            api.client.get(url.clone()).bearer_auth("expired-session"),
+            api.client.get(url).bearer_auth("FirebaseGeneratedId"),
         ] {
             let response = request.send().await.unwrap();
             assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
             assert_eq!(response.headers()[header::WWW_AUTHENTICATE], "Bearer");
         }
     }
+}
+
+#[tokio::test]
+async fn a_wrong_api_key_is_not_reported_as_a_bad_session() {
+    let api = TestApi::start().await;
+    let (status, _) = api.get("wrong-api-key", "v1/me").await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
 }
 
 #[tokio::test]

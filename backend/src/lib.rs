@@ -11,7 +11,7 @@ mod worker_http;
 
 use std::error::Error;
 
-use auth::Auth;
+use auth::{Auth, FIREBASE_AUTH_URL};
 use axum::{
     Extension, Json, Router,
     extract::{DefaultBodyLimit, Path, State},
@@ -28,25 +28,13 @@ use uuid::Uuid;
 
 pub fn configured_app(
     database: Database,
-    supabase_url: &str,
-    publishable_key: &str,
+    firebase_api_key: &str,
     web_origin: Option<&str>,
     push_access_token: Option<String>,
 ) -> Result<Router, Box<dyn Error>> {
-    let url = Url::parse(supabase_url)?;
-    if url.scheme() != "https"
-        || url.host().is_none()
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.path() != "/"
-        || url.query().is_some()
-        || url.fragment().is_some()
-    {
-        return Err("SUPABASE_URL must be the HTTPS origin of the Supabase project".into());
-    }
     Ok(app(
         Api {
-            auth: Auth::new(url, publishable_key)?,
+            auth: Auth::new(&Url::parse(FIREBASE_AUTH_URL)?, firebase_api_key)?,
             database,
         },
         web_origin.map(parse_web_origin).transpose()?,

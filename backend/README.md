@@ -1,20 +1,19 @@
 # honoka-api
 
 Household data is in Cloudflare D1, with one database for each environment. The API
-confirms each session with Supabase Auth, which still signs users in, and checks that
-the user belongs to the household before reading or changing anything in it.
+confirms each session with Firebase Auth, and checks that the user belongs to the household before reading or changing anything in it.
 
 The schema is in [`migrations/`](migrations/). On Workers the queries run on D1. The
 local server and the tests run the same SQL on SQLite.
 
 ## Run locally
 
-From `backend/`, export the Supabase project URL and the publishable or legacy
-anon key used by the Expo app.
+From `backend/`, export the web API key of the Firebase project that the Expo app
+signs in to. The key must allow the Identity Toolkit API and have no application
+restriction, because the API calls it from a server.
 
 ```sh
-export SUPABASE_URL=https://your-project.supabase.co
-export SUPABASE_PUBLISHABLE_KEY=your-publishable-key
+export FIREBASE_API_KEY=your-web-api-key
 cargo run --locked
 ```
 
@@ -25,7 +24,7 @@ household and first invoice with `sqlite3`.
 
 - `GET /health` checks that the API is listening.
 - `GET /v1/me` returns the signed-in user's profile.
-- `GET /v1/household` accepts `Authorization: Bearer <Supabase access token>`
+- `GET /v1/household` accepts `Authorization: Bearer <Firebase ID token>`
   and returns `{"couple_id": 123}`. It returns 401 for a missing or rejected session
   and 404 when the signed-in user has no matching household.
 - `GET /v1/household/{couple_id}/partner` returns the other member's profile
@@ -57,21 +56,24 @@ at month close. The other member pays for fuel. A household without a row gets n
 recurring payments.
 
 Set `EXPO_PUBLIC_HONOKA_API_URL` to the API origin reachable from the Expo app. Use
-HTTPS for remote builds. Expo still uses
-Supabase Auth for sign-in and session refresh.
+HTTPS for remote builds. Set `EXPO_PUBLIC_FIREBASE_API_KEY` to the same Firebase project
+as the API. Development and preview use `household-account-book-dev`, and production uses
+`household-account-book-6d235`.
+
+A Firebase user ID must be the UUID in `users.user_id`. Import users with that ID, because
+the API rejects accounts with an ID that Firebase generated.
 
 If sign-in succeeds but `GET /v1/me` returns `profile_not_found`, compare the
-account UUID from Supabase Authentication with `users.user_id` in the database of that
-environment. If an account was recreated, verify that both UUIDs belong to the same
-person before repairing the profile, household membership and payment or subscription
-ownership together.
+user ID in Firebase Authentication with `users.user_id` in the database of that
+environment. If they differ, import the Firebase user again with the ID
+from the database.
 
 For local Expo Web testing, start the API with `HONOKA_WEB_ORIGIN=http://localhost:8081`
 and set `EXPO_PUBLIC_HONOKA_API_URL=http://127.0.0.1:3000` in `frontend/.env`.
 Use the exact Expo Web origin, including the port shown by Expo. The API allows cross-origin requests to signed-in routes only from this origin.
 
 Run the API tests with `cargo test --locked`. They use a local mock server and
-require no Supabase credentials.
+require no Firebase credentials.
 
 ## Cloudflare Workers preview
 
@@ -90,8 +92,7 @@ Create `backend/.dev.vars` with the following values. For Expo Web, set
 native-only preview.
 
 ```dotenv
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_PUBLISHABLE_KEY=your-publishable-key
+FIREBASE_API_KEY=your-web-api-key
 HONOKA_WEB_ORIGIN=http://localhost:8081
 ```
 
@@ -121,7 +122,7 @@ The **Deploy Rust API preview** workflow runs after backend changes land on
   the preview Worker.
 - Set the GitHub Actions secret `CLOUDFLARE_API_TOKEN` to a Cloudflare token with
   Workers deployment and D1 edit permissions scoped to that account.
-- Configure the preview Worker's Supabase settings and Web origin in Cloudflare.
+- Configure the preview Worker's `FIREBASE_API_KEY` secret and Web origin in Cloudflare.
   The workflow uses `--keep-vars` to preserve the settings on the deployed Worker.
 
 Push notifications use Expo Push Service. If the Expo project enforces enhanced
@@ -149,5 +150,5 @@ Production deploys are serialized and preserve the Worker's existing bindings.
    open **Actions → Deploy Rust API production → Run workflow** and select
    `main`.
 
-The workflow depends on the Supabase bindings already configured on the production
+The workflow depends on the `FIREBASE_API_KEY` secret already configured on the production
 Worker. Deploy the API before publishing an Expo app build that needs new routes.

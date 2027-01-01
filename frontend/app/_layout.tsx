@@ -2,8 +2,9 @@ import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import { DefaultTheme, ThemeProvider } from "expo-router/react-navigation";
 import { hideAsync, preventAutoHideAsync } from "expo-splash-screen";
-import { supabase } from "@/lib/supabase";
+import { auth } from "@/lib/firebase";
 import "react-native-reanimated";
+import { onAuthStateChanged } from "firebase/auth";
 import { useAtom } from "jotai";
 import { useEffect, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
@@ -32,10 +33,9 @@ export default function RootLayout() {
     const initialization = new AbortController();
     const initializeAuth = async () => {
       try {
-        const { data, error } = await supabase.auth.getSession();
-        if (error) throw error;
-        if (!data.session || initialization.signal.aborted) return;
-        const profile = await fetchUser(data.session.user.id);
+        await auth.authStateReady();
+        if (!auth.currentUser || initialization.signal.aborted) return;
+        const profile = await fetchUser(auth.currentUser.uid);
         if (profile && !initialization.signal.aborted) setUser(profile);
       } catch (error) {
         console.error("Authentication initialization error:", error);
@@ -44,11 +44,9 @@ export default function RootLayout() {
       }
     };
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
-      setSessionUserId(session?.user.id ?? null);
-      if (event === "SIGNED_OUT") {
+    const unsubscribe = onAuthStateChanged(auth, (account) => {
+      setSessionUserId(account?.uid ?? null);
+      if (!account) {
         initialization.abort();
         setUser(null);
         setIsInitialized(true);
@@ -59,7 +57,7 @@ export default function RootLayout() {
 
     return () => {
       initialization.abort();
-      subscription.unsubscribe();
+      unsubscribe();
     };
   }, [fetchUser, setUser]);
 

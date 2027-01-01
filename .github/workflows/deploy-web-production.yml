@@ -42,9 +42,9 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Export the production web app
         env:
-          EXPO_PUBLIC_SUPABASE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_KEY }}
+          EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
         run: |
-          : "${EXPO_PUBLIC_SUPABASE_KEY:?Set EXPO_PUBLIC_SUPABASE_KEY in the production environment}"
+          : "${EXPO_PUBLIC_FIREBASE_API_KEY:?Set EXPO_PUBLIC_FIREBASE_API_KEY in the production environment}"
           pnpm exec expo export --platform web --clear
       - uses: expo/expo-github-action@v9
         with:

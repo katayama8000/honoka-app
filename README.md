@@ -9,7 +9,7 @@ and was built for Honoka and our cats, Moufu and Ikura.
 ## Architecture
 
 - [`frontend/`](frontend/) is the Expo React Native app for Android, iOS, and
-  web. It uses Supabase Auth to sign in and passes the session token to the API.
+  web. It uses Firebase Auth to sign in and passes the session token to the API.
 - [`backend/`](backend/) is the Rust API, built with Axum and deployed to
   Cloudflare Workers. It keeps household data in Cloudflare D1, including the
   transaction that closes an invoice and creates its successor, and sends
@@ -29,8 +29,8 @@ cp .env.dist .env
 pnpm install --frozen-lockfile
 ```
 
-In `frontend/.env`, fill in `EXPO_PUBLIC_SUPABASE_KEY` with the project's
-publishable or legacy anon key. Set `EXPO_PUBLIC_HONOKA_API_URL` to the API URL
+In `frontend/.env`, set `EXPO_PUBLIC_FIREBASE_API_KEY` to the web API key of the
+development Firebase project. Set `EXPO_PUBLIC_HONOKA_API_URL` to the API URL
 reachable from the app. Start Expo with `pnpm dev`. For a physical device,
 use the development machine’s network address and set `HONOKA_BIND_ADDR` on
 the API to listen on that interface. For web, run `pnpm web` and set
