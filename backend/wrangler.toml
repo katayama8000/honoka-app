@@ -6,5 +6,13 @@ workers_dev = true
 [build]
 command = "worker-build --release -- --locked"
 
-[vars]
-HONOKA_ENV = "preview"
+[[d1_databases]]
+binding = "DB"
+database_name = "honoka-preview"
+database_id = "02f951a7-b10b-482c-a767-744b18cd40e0"
+
+[env.production]
+name = "honoka-api"
+
+# Production has no database yet: its [[env.production.d1_databases]] is added at the switch from
+# Supabase (#440). Until then its deployment stops at the migrations, before replacing the Worker.

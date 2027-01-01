@@ -1,9 +1,11 @@
 # honoka-api
 
-The Rust API uses the existing Supabase project. The household endpoint confirms
-the session with Supabase Auth and queries the Data API with the same user's token.
-Supabase applies its row-level security policies, and the API only returns a household
-associated with that user.
+Household data is in Cloudflare D1, with one database for each environment. The API
+confirms each session with Supabase Auth, which still signs users in, and checks that
+the user belongs to the household before reading or changing anything in it.
+
+The schema is in [`migrations/`](migrations/). On Workers the queries run on D1. The
+local server and the tests run the same SQL on SQLite.
 
 ## Run locally
 
@@ -17,8 +19,9 @@ cargo run --locked
 ```
 
 The default listener is `127.0.0.1:3000`. Set `HONOKA_BIND_ADDR` to change it.
-`HONOKA_ENV` defaults to `development`. Development and preview use
-`dev_couples`, and production uses `couples`.
+The local server creates `honoka.sqlite3` in the current directory the first time. Set
+`HONOKA_DATABASE_PATH` to keep it elsewhere. It starts empty, so add your user,
+household and first invoice with `sqlite3`.
 
 - `GET /health` checks that the API is listening.
 - `GET /v1/me` returns the signed-in user's profile.
@@ -33,7 +36,7 @@ The default listener is `127.0.0.1:3000`. Set `HONOKA_BIND_ADDR` to change it.
   and registers the token for the signed-in user.
 - `POST /v1/household/{couple_id}/notifications` sends a payment or subscription
   notification to the caller's verified partner. The API builds the message and
-  reads the recipient from Supabase. It returns 204 when Expo accepts the message
+  reads the recipient from the database. It returns 204 when Expo accepts the message
   or the partner has no usable push token.
 
 - `GET /v1/household/{couple_id}/invoices` lists invoices with a balance from the
@@ -49,27 +52,19 @@ The default listener is `127.0.0.1:3000`. Set `HONOKA_BIND_ADDR` to change it.
   monthly totals for the caller and partner. Household members can add a
   subscription, and only the owner can patch or soft-delete it.
 
-Apply [the invoice transaction migration](../db/sql/household_invoice_transactions.sql)
-to the Supabase project before deploying these routes. It adds authenticated RPCs to
-both the preview and production table sets. Deploy and check the API before
-publishing an Expo build that uses the routes.
-
-Reapply the migration on existing databases to move recurring payment ownership
-into `honoka_recurring_payment_owners`. It preserves the existing household's
-assignments in both environments. The rent payer is stored as member 1 or 2 of
-the household, and the other member pays for fuel.
+`recurring_payment_owners` names the household member, 1 or 2, who pays the rent added
+at month close. The other member pays for fuel. A household without a row gets no
+recurring payments.
 
 Set `EXPO_PUBLIC_HONOKA_API_URL` to the API origin reachable from the Expo app. Use
-HTTPS for remote builds. Match the API's `HONOKA_ENV` to Expo's
-`EXPO_PUBLIC_APP_ENV` so the app and API use the same tables. Expo still uses
+HTTPS for remote builds. Expo still uses
 Supabase Auth for sign-in and session refresh.
 
 If sign-in succeeds but `GET /v1/me` returns `profile_not_found`, compare the
-account UUID from Supabase Authentication with `users.user_id` in production or
-`dev_users.user_id` in development and preview. Confirm that exactly one matching
-profile is visible to that session. If an account was recreated, verify that both
-UUIDs belong to the same person before repairing the profile, household membership
-and payment or subscription ownership together.
+account UUID from Supabase Authentication with `users.user_id` in the database of that
+environment. If an account was recreated, verify that both UUIDs belong to the same
+person before repairing the profile, household membership and payment or subscription
+ownership together.
 
 For local Expo Web testing, start the API with `HONOKA_WEB_ORIGIN=http://localhost:8081`
 and set `EXPO_PUBLIC_HONOKA_API_URL=http://127.0.0.1:3000` in `frontend/.env`.
@@ -81,7 +76,7 @@ require no Supabase credentials.
 ## Cloudflare Workers preview
 
 The Worker serves the same routes as the local server. `wrangler.toml`
-configures a separate `honoka-api-preview` Worker that uses the preview tables.
+configures a separate `honoka-api-preview` Worker with its own database.
 
 From `backend/`, install the WebAssembly target and the Rust Worker builder.
 
@@ -100,12 +95,13 @@ SUPABASE_PUBLISHABLE_KEY=your-publishable-key
 HONOKA_WEB_ORIGIN=http://localhost:8081
 ```
 
-Run `npx wrangler dev` from `backend/`, then check `http://localhost:8787/health`.
+Run `npx wrangler d1 migrations apply DB --local` and then `npx wrangler dev` from `backend/`, then check `http://localhost:8787/health`.
 For the hosted preview, update `HONOKA_WEB_ORIGIN` to the hosted Expo Web origin
 if applicable, then deploy from `backend/`.
 
 ```sh
 npx wrangler login
+npx wrangler d1 migrations apply DB --remote
 npx wrangler deploy --secrets-file .dev.vars
 ```
 
@@ -118,12 +114,13 @@ build that calls the profile and partner endpoints.
 
 The **Deploy Rust API preview** workflow runs after backend changes land on
 `main`. You can also run it manually from the repository's Actions tab on
-`main`. It runs the Rust tests, deploys `honoka-api-preview`, and checks `/health`.
+`main`. It runs the Rust tests, applies the database migrations, deploys
+`honoka-api-preview`, and checks `/health`.
 
 - Set the GitHub Actions variable `CLOUDFLARE_ACCOUNT_ID` to the account that owns
   the preview Worker.
 - Set the GitHub Actions secret `CLOUDFLARE_API_TOKEN` to a Cloudflare token with
-  Workers deployment permission scoped to that account.
+  Workers deployment and D1 edit permissions scoped to that account.
 - Configure the preview Worker's Supabase settings and Web origin in Cloudflare.
   The workflow uses `--keep-vars` to preserve the settings on the deployed Worker.
 
@@ -134,18 +131,21 @@ before releasing an app build that uses these notification routes.
 
 ## Deploy production from GitHub Actions
 
+Production has no database yet. Deploying it fails at the migrations, and leaves the
+running Worker as it is, until `wrangler.toml` has an `[[env.production.d1_databases]]`.
+
 **Deploy Rust API production** is dispatched manually from `main`. It runs the
-Rust tests, deploys `honoka-api` with `HONOKA_ENV=production`, and checks
+Rust tests, applies the migrations of the production database, deploys `honoka-api`, and checks
 `https://honoka-api.katayama8000.workers.dev/health` for an `ok` response.
 Production deploys are serialized and preserve the Worker's existing bindings.
 
 1. In GitHub repository settings, use the `production` environment with
    deployments restricted to the `main` branch.
 2. In Cloudflare, create an account API token with **Editor** access scoped to
-   the existing `honoka-api` Worker. Save it as the
+   the existing `honoka-api` Worker and D1 edit permission. Save it as the
    `CLOUDFLARE_PRODUCTION_API_TOKEN` secret in the GitHub `production` environment.
    The workflow uses the repository's `CLOUDFLARE_ACCOUNT_ID` Actions variable.
-3. After applying any required Supabase migrations and verifying preview,
+3. After verifying preview,
    open **Actions → Deploy Rust API production → Run workflow** and select
    `main`.
 

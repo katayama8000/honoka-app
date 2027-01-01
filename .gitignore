@@ -45,3 +45,4 @@ supabase/.temp/
 /backend/build/
 /backend/.wrangler/
 /backend/.dev.vars*
+/backend/*.sqlite3*
