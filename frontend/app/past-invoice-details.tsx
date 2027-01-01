@@ -1,9 +1,10 @@
 import { useLocalSearchParams, useNavigation } from "expo-router";
+import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from "react-native";
 import { PaymentCard } from "@/components/PaymentCard";
 import { Colors } from "@/constants/Colors";
-import { supabase } from "@/lib/supabase";
+import { userAtom } from "@/state/user.state";
 import { defaultFontWeight } from "@/style/defaultStyle";
 import type { Payment } from "@/types/Row";
 import { usePayment } from "../hooks/usePayment";
@@ -13,13 +14,8 @@ export default function PastInvoiceDetailsScreen() {
   const { id, date } = useLocalSearchParams();
   const { fetchPaymentsAllByMonthlyInvoiceId, isRefreshing } = usePayment();
   const { setOptions } = useNavigation();
-  const [userId, setUserId] = useState<string | null>(null);
+  const userId = useAtomValue(userAtom)?.user_id;
   useEffect(() => {
-    (async () => {
-      const uid = (await supabase.auth.getSession())?.data.session?.user?.id;
-      if (!uid) return;
-      setUserId(uid);
-    })();
     if (typeof date === "string") {
       setOptions({
         headerTitle: date,

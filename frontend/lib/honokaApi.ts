@@ -1,15 +1,14 @@
-import { supabase } from "@/lib/supabase";
+import { auth } from "@/lib/firebase";
 import type { User } from "@/types/Row";
 
 export const honokaApiUrl = process.env.EXPO_PUBLIC_HONOKA_API_URL?.trim().replace(/\/+$/, "");
 
 const requestApi = async (apiUrl: string, path: string, init?: RequestInit) => {
-  const { data, error } = await supabase.auth.getSession();
-  if (error) throw error;
-  if (!data.session) throw new Error("Sign in before calling the Honoka API.");
+  await auth.authStateReady();
+  if (!auth.currentUser) throw new Error("Sign in before calling the Honoka API.");
 
   const headers = new Headers(init?.headers);
-  headers.set("Authorization", `Bearer ${data.session.access_token}`);
+  headers.set("Authorization", `Bearer ${await auth.currentUser.getIdToken()}`);
   return fetch(`${apiUrl}${path}`, { ...init, headers });
 };
 

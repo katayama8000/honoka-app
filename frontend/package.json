@@ -24,7 +24,6 @@
     "@react-native-vector-icons/ant-design": "^13.1.2",
     "@react-native-vector-icons/ionicons": "^14.0.0",
     "@react-native-vector-icons/material-icons": "^14.0.0",
-    "@supabase/supabase-js": "^2.89.0",
     "dayjs": "^1.11.13",
     "expo": "~57.0.34",
     "expo-background-task": "~57.0.24",
@@ -42,6 +41,7 @@
     "expo-system-ui": "~57.0.4",
     "expo-task-manager": "~57.0.24",
     "expo-updates": "~57.0.29",
+    "firebase": "^13.5.1",
     "jotai": "^2.15.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
@@ -51,7 +51,6 @@
     "react-native-reanimated": "4.5.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "4.26.2",
-    "react-native-url-polyfill": "^3.0.0",
     "react-native-web": "^0.21.0",
     "react-native-worklets": "0.10.1"
   },

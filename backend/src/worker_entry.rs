@@ -20,8 +20,7 @@ async fn fetch(
 }
 
 fn worker_app(env: &Env) -> Result<Router, Box<dyn std::error::Error>> {
-    let supabase_url = env.secret("SUPABASE_URL")?.to_string();
-    let publishable_key = env.secret("SUPABASE_PUBLISHABLE_KEY")?.to_string();
+    let firebase_api_key = env.secret("FIREBASE_API_KEY")?.to_string();
     let web_origin = env
         .var("HONOKA_WEB_ORIGIN")
         .ok()
@@ -29,8 +28,7 @@ fn worker_app(env: &Env) -> Result<Router, Box<dyn std::error::Error>> {
 
     configured_app(
         Database::new(env.d1("DB")?),
-        &supabase_url,
-        &publishable_key,
+        &firebase_api_key,
         web_origin.as_deref(),
         env.secret("EXPO_PUSH_ACCESS_TOKEN")
             .ok()

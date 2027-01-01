@@ -4,5 +4,5 @@
   "categories": {
     "correctness": "error"
   },
-  "ignorePatterns": [".expo/", "dist/", "build/", "android/", "ios/", "modules/", "types/supabase.ts"]
+  "ignorePatterns": [".expo/", "dist/", "build/", "android/", "ios/", "modules/"]
 }

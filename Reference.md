@@ -1,21 +1,5 @@
 Run the commands below from `frontend/`.
 
-## Supabase
-
-### generate type
-```bash
-./generate_types.sh
-```
-
-### schema
-- https://supabase-schema.vercel.app/
-
-## Login
-- login to supabase
-```bash
-npx supabase login
-```
-
 ## Expo
 
 ## Login

@@ -15,8 +15,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         honoka_api::Database::open(
             &env::var("HONOKA_DATABASE_PATH").unwrap_or_else(|_| "honoka.sqlite3".to_owned()),
         )?,
-        &env::var("SUPABASE_URL")?,
-        &env::var("SUPABASE_PUBLISHABLE_KEY")?,
+        &env::var("FIREBASE_API_KEY")?,
         web_origin.as_deref(),
         env::var("EXPO_PUSH_ACCESS_TOKEN").ok(),
     )?;

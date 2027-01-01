@@ -1,5 +1,7 @@
 import Ionicons from "@react-native-vector-icons/ionicons";
 import { useNavigation } from "expo-router";
+import { FirebaseError } from "firebase/app";
+import { signInWithEmailAndPassword } from "firebase/auth";
 import { useSetAtom } from "jotai";
 import { useEffect, useState } from "react";
 import {
@@ -17,9 +19,19 @@ import {
 import { Colors } from "@/constants/Colors";
 import { usePushNotification } from "@/hooks/usePushNotification";
 import { useUser } from "@/hooks/useUser";
-import { supabase } from "@/lib/supabase";
+import { auth } from "@/lib/firebase";
 import { userAtom } from "@/state/user.state";
 import { defaultFontSize, defaultFontWeight } from "@/style/defaultStyle";
+
+const signInErrors: Record<string, string> = {
+  "auth/invalid-credential": "メールアドレスまたはパスワードが違います。",
+  "auth/invalid-email": "メールアドレスの形式が正しくありません。",
+  "auth/missing-password": "パスワードを入力してください。",
+  "auth/user-not-found": "メールアドレスまたはパスワードが違います。",
+  "auth/wrong-password": "メールアドレスまたはパスワードが違います。",
+  "auth/network-request-failed": "ネットワークに接続できませんでした。",
+  "auth/too-many-requests": "ログインの失敗が続いたため、しばらくログインできません。",
+};
 
 const SignInScreen = () => {
   const [email, setEmail] = useState<string>("");
@@ -41,16 +53,8 @@ const SignInScreen = () => {
     try {
       setLoading(true);
 
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
-
-      if (error || !data.user || !data.session) {
-        throw new Error(error?.message || "ログインできませんでした。");
-      }
-
-      const user = await fetchUser(data.user.id);
+      const { user: account } = await signInWithEmailAndPassword(auth, email.trim(), password);
+      const user = await fetchUser(account.uid);
       if (!user) {
         throw new Error("ログインできましたが、このアカウントに紐づくプロフィールが見つかりません。");
       }
@@ -70,7 +74,9 @@ const SignInScreen = () => {
         ToastAndroid.show("ログインした", ToastAndroid.SHORT);
       }
     } catch (err) {
-      if (err instanceof Error) {
+      if (err instanceof FirebaseError) {
+        alert(signInErrors[err.code] ?? `ログインできませんでした（${err.code}）。`);
+      } else if (err instanceof Error) {
         alert(err.message);
       } else {
         alert("不明なエラーが発生しました");
