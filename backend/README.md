@@ -132,9 +132,6 @@ before releasing an app build that uses these notification routes.
 
 ## Deploy production from GitHub Actions
 
-Production has no database yet. Deploying it fails at the migrations, and leaves the
-running Worker as it is, until `wrangler.toml` has an `[[env.production.d1_databases]]`.
-
 **Deploy Rust API production** is dispatched manually from `main`. It runs the
 Rust tests, applies the migrations of the production database, deploys `honoka-api`, and checks
 `https://honoka-api.katayama8000.workers.dev/health` for an `ok` response.
