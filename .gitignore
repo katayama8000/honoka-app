@@ -46,3 +46,4 @@ supabase/.temp/
 /backend/.wrangler/
 /backend/.dev.vars*
 /backend/*.sqlite3*
+/db/migration/data/
