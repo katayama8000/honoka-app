@@ -32,7 +32,6 @@ expo-env.d.ts
 
 *.ipa
 *.apk
-supabase/.temp/
 
 # Yarn modern (Berry)
 .yarn/cache
@@ -46,4 +45,3 @@ supabase/.temp/
 /backend/.wrangler/
 /backend/.dev.vars*
 /backend/*.sqlite3*
-/db/migration/data/
